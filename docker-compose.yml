@@ -1,0 +1,30 @@
+# Local infrastructure only. Apps run on your machine with `pnpm dev`.
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: c4y
+      POSTGRES_PASSWORD: c4y
+      POSTGRES_DB: c4y
+    ports: ["5432:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+
+  redis:
+    image: redis:7
+    ports: ["6379:6379"]
+
+  # S3-compatible object storage (Cloudflare R2 or AWS S3 in production).
+  # RustFS is a drop-in, Apache-licensed MinIO replacement. The API creates
+  # the bucket and its CORS rules on startup in development.
+  storage:
+    image: rustfs/rustfs:latest
+    environment:
+      RUSTFS_ACCESS_KEY: c4y
+      RUSTFS_SECRET_KEY: c4ysecret
+      RUSTFS_VOLUMES: /data
+    ports: ["9000:9000", "9001:9001"]
+    volumes: [storagedata:/data]
+
+volumes:
+  pgdata:
+  storagedata:
