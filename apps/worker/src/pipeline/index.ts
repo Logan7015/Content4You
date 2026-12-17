@@ -11,7 +11,8 @@ type Deps = { env: WorkerEnv; db: Db; storage: Storage; log: (msg: string) => vo
 
 /**
  * Full processing for one uploaded video:
- *   probe -> transcribe -> select clips -> render each clip -> ready
+ *   probe -> transcribe (Deepgram) -> select clips (Claude) -> render each
+ *   clip (cuts, 9:16 speaker reframe, burned-in captions) -> ready
  */
 export async function runVideoPipeline(deps: Deps, videoId: string) {
   const { env, db, storage, log } = deps;
@@ -28,7 +29,7 @@ export async function runVideoPipeline(deps: Deps, videoId: string) {
     const meta = await probe(env.FFPROBE_PATH, sourceUrl);
     await setStatus("transcribing", { durationSec: meta.durationSec, width: meta.width, height: meta.height, error: null });
 
-    const t = await transcribe(env, sourceUrl);
+    const t = await transcribe(env, sourceUrl, { hasAudio: meta.hasAudio });
     if (t) {
       await db
         .insert(schema.transcript)
@@ -40,19 +41,33 @@ export async function runVideoPipeline(deps: Deps, videoId: string) {
     }
 
     await setStatus("selecting_clips");
-    const candidates = selectClips(meta.durationSec, t?.segments ?? null);
+    const candidates = await selectClips({
+      env,
+      durationSec: meta.durationSec,
+      segments: t?.segments ?? null,
+      videoTitle: video.title,
+      log,
+    });
     await db.delete(schema.clip).where(eq(schema.clip.videoId, videoId));
     const clips = candidates.length
       ? await db
           .insert(schema.clip)
-          .values(candidates.map((c) => ({ ...c, videoId, workspaceId: video.workspaceId })))
+          .values(
+            candidates.map((c) => ({
+              ...c,
+              videoId,
+              workspaceId: video.workspaceId,
+              // Burned-in captions are the norm on shorts; YouTube long-form uses its own CC.
+              captionsEnabled: c.kind === "short",
+            })),
+          )
           .returning({ id: schema.clip.id })
       : [];
 
     await setStatus("rendering");
     // Render sequentially; one failed clip doesn't fail the whole video.
     for (const c of clips) {
-      await renderClip({ env, db, storage }, c.id).catch((e: Error) => log(`clip ${c.id} failed: ${e.message}`));
+      await renderClip({ env, db, storage, log }, c.id).catch((e: Error) => log(`clip ${c.id} failed: ${e.message}`));
     }
 
     await setStatus("ready");
