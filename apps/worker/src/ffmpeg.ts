@@ -125,8 +125,12 @@ export function renderArgs(p: RenderPlan) {
   ];
 }
 
-/** Paths come from mkdtemp, so only quotes and backslashes need handling. */
-const escapeFilterPath = (path: string) => path.replace(/\\/g, "/").replace(/'/g, "");
+/**
+ * Makes a file path safe inside an ffmpeg filter option. Backslashes become
+ * slashes and quotes are dropped; a Windows drive colon ("C:") must be
+ * escaped, or ffmpeg reads it as an option separator even inside quotes.
+ */
+export const escapeFilterPath = (path: string) => path.replace(/\\/g, "/").replace(/'/g, "").replace(/:/g, "\\:");
 
 export function thumbnailArgs(input: string, output: string, atSec: number) {
   return ["-y", "-ss", String(atSec), "-i", input, "-frames:v", "1", "-q:v", "3", output];
