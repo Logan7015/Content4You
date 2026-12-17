@@ -30,6 +30,7 @@ import {
   VIDEO_STATUSES,
   WORKSPACE_ROLES,
   type CaptionStyle,
+  type TikTokPostOptions,
   type TranscriptSegment,
 } from "@c4y/shared";
 
@@ -267,6 +268,8 @@ export const scheduledPost = pgTable(
       .references(() => socialAccount.id, { onDelete: "cascade" }),
     status: postStatus("status").notNull().default("scheduled"),
     caption: text("caption").notNull(),
+    /** TikTok privacy / interaction settings chosen by the user. Null for other platforms. */
+    tiktokOptions: jsonb("tiktok_options").$type<TikTokPostOptions>(),
     scheduledFor: timestamp("scheduled_for", { withTimezone: true }).notNull(),
     externalPostId: text("external_post_id"),
     publishedUrl: text("published_url"),

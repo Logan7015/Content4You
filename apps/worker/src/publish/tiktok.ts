@@ -5,6 +5,7 @@
  * Unaudited TikTok apps can only post privately (SELF_ONLY) to private accounts.
  * That lifts after TikTok audits the app.
  */
+import type { TikTokPostOptions } from "@c4y/shared";
 import { fetchJson, httpError, PublishError, sleep } from "./http.js";
 import { objectSize, readRange } from "./media.js";
 import type { PublishInput, PublishResult } from "./types.js";
@@ -38,6 +39,42 @@ export function pickPrivacy(options: string[]): string {
   return options[0];
 }
 
+export interface CreatorInfo {
+  creator_username?: string;
+  privacy_level_options?: string[];
+  max_video_post_duration_sec?: number;
+  comment_disabled?: boolean;
+  duet_disabled?: boolean;
+  stitch_disabled?: boolean;
+}
+
+/** post_info for video/init, combining the user's choices with what the creator's account allows. */
+export function buildPostInfo(caption: string, creator: CreatorInfo, options: TikTokPostOptions | null) {
+  const allowed = creator.privacy_level_options ?? [];
+  let privacy: string;
+  if (options) {
+    if (!allowed.includes(options.privacyLevel)) {
+      throw new PublishError(
+        `"${options.privacyLevel}" is not allowed for this TikTok account right now. Choose another privacy setting.`,
+        false,
+      );
+    }
+    privacy = options.privacyLevel;
+  } else {
+    privacy = pickPrivacy(allowed);
+  }
+  return {
+    title: caption,
+    privacy_level: privacy,
+    disable_comment: Boolean(creator.comment_disabled) || options?.allowComments === false,
+    disable_duet: Boolean(creator.duet_disabled) || options?.allowDuet === false,
+    disable_stitch: Boolean(creator.stitch_disabled) || options?.allowStitch === false,
+    brand_content_toggle: options?.isBrandedContent ?? false,
+    brand_organic_toggle: options?.isYourBrand ?? false,
+    is_aigc: false,
+  };
+}
+
 interface TikTokEnvelope<T> {
   data?: T;
   error?: { code?: string; message?: string };
@@ -58,11 +95,7 @@ async function call<T>(token: string, path: string, body: unknown): Promise<T> {
 
 export async function publishTikTok(input: PublishInput): Promise<PublishResult> {
   const { accessToken, clip, caption, videoUrl } = input;
-  const creator = await call<{
-    creator_username?: string;
-    privacy_level_options?: string[];
-    max_video_post_duration_sec?: number;
-  }>(accessToken, "/creator_info/query/", {});
+  const creator = await call<CreatorInfo>(accessToken, "/creator_info/query/", {});
 
   let publishId = input.externalPostId;
   if (!publishId) {
@@ -76,14 +109,7 @@ export async function publishTikTok(input: PublishInput): Promise<PublishResult>
     const size = await objectSize(videoUrl);
     const plan = chunkPlan(size);
     const init = await call<{ publish_id: string; upload_url: string }>(accessToken, "/video/init/", {
-      post_info: {
-        title: caption,
-        privacy_level: pickPrivacy(creator.privacy_level_options ?? []),
-        disable_comment: false,
-        disable_duet: false,
-        disable_stitch: false,
-        is_aigc: false,
-      },
+      post_info: buildPostInfo(caption, creator, input.tiktokOptions),
       source_info: { source: "FILE_UPLOAD", video_size: size, chunk_size: plan.chunkSize, total_chunk_count: plan.count },
     });
     for (const { start, end } of plan.chunks) {

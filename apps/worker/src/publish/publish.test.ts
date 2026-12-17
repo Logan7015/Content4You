@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { PublishError } from "./http.js";
 import { publishInstagram } from "./instagram.js";
-import { chunkPlan, pickPrivacy } from "./tiktok.js";
+import { buildPostInfo, chunkPlan, pickPrivacy } from "./tiktok.js";
 import { needsRefresh } from "./tokens.js";
 import type { PublishInput } from "./types.js";
 import { youtubeTitle, youtubeUrl } from "./youtube.js";
@@ -28,6 +28,40 @@ describe("TikTok chunk plan", () => {
     expect(pickPrivacy(["SELF_ONLY", "PUBLIC_TO_EVERYONE"])).toBe("PUBLIC_TO_EVERYONE");
     expect(pickPrivacy(["SELF_ONLY"])).toBe("SELF_ONLY");
     expect(() => pickPrivacy([])).toThrow(PublishError);
+  });
+});
+
+describe("TikTok post settings", () => {
+  const creator = { privacy_level_options: ["PUBLIC_TO_EVERYONE", "SELF_ONLY"], duet_disabled: true };
+  const opts = {
+    privacyLevel: "SELF_ONLY" as const,
+    allowComments: false,
+    allowDuet: true,
+    allowStitch: true,
+    isYourBrand: true,
+    isBrandedContent: false,
+  };
+
+  it("uses the user's choices, but never re-enables what the creator turned off", () => {
+    expect(buildPostInfo("cap", creator, opts)).toMatchObject({
+      title: "cap",
+      privacy_level: "SELF_ONLY",
+      disable_comment: true,
+      disable_duet: true,
+      disable_stitch: false,
+      brand_organic_toggle: true,
+      brand_content_toggle: false,
+    });
+  });
+
+  it("fails without retry when the chosen privacy is no longer allowed", () => {
+    expect(() => buildPostInfo("cap", { privacy_level_options: ["SELF_ONLY"] }, { ...opts, privacyLevel: "PUBLIC_TO_EVERYONE" })).toThrow(
+      expect.objectContaining({ retryable: false }),
+    );
+  });
+
+  it("falls back to the most open allowed level when no choice was given", () => {
+    expect(buildPostInfo("cap", creator, null).privacy_level).toBe("PUBLIC_TO_EVERYONE");
   });
 });
 
@@ -67,6 +101,7 @@ describe("Instagram publishing", () => {
       account: { externalId: "17841" },
       clip: {},
       caption: "Hello",
+      tiktokOptions: null,
       videoUrl: "https://storage/clip.mp4",
       externalPostId: null,
       saveProgress: vi.fn(async () => {}),

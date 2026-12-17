@@ -64,6 +64,7 @@ export async function publishPost(deps: PublishDeps, job: Pick<Job<PublishPostJo
       account,
       clip,
       caption: post.caption,
+      tiktokOptions: post.tiktokOptions ?? null,
       videoUrl: await storage.readUrl(clip.outputKey),
       externalPostId: post.externalPostId,
       saveProgress: (externalPostId) => setPost({ externalPostId }).then(() => undefined),

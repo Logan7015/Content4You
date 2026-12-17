@@ -67,7 +67,7 @@ Customers need an Instagram **professional account** (Business or Creator, free 
 
 ## How it works
 
-- **Connect**: `POST /api/social-accounts/connect` returns the platform's consent URL with a signed, 15-minute `state`. The platform redirects to `/api/social-accounts/callback/:platform`, which checks the state against the signed-in user, swaps the code for tokens, encrypts them (AES-256-GCM, `@c4y/db` `encryptToken`) and saves the account. The browser then lands on `/dashboard?connected=<platform>` or `/dashboard?connect_error=<message>&platform=<platform>`.
+- **Connect**: `POST /api/social-accounts/connect` returns the platform's consent URL with a signed, 15-minute `state`. The platform redirects to `/api/social-accounts/callback/:platform`, which checks the state against the signed-in user, swaps the code for tokens, encrypts them (AES-256-GCM, `@c4y/db` `encryptToken`) and saves the account. The browser then lands on `/settings?connected=<platform>` or `/settings?connect_error=<message>&platform=<platform>`.
 - **Schedule**: `POST /api/posts` checks the clip is rendered and belongs to the workspace (long edits only to YouTube), stores the post and queues a `publish-post` job delayed until `scheduledFor` (omit it to post now).
 - **Publish** (worker, `apps/worker/src/publish`): refreshes the token if needed, uploads (YouTube resumable upload, TikTok chunked FILE_UPLOAD, Instagram Reels container from a presigned URL), waits for the platform to finish processing, and stores the post's URL. Temporary errors retry 3 times with backoff; problems a retry cannot fix (expired connection, rejected video) fail at once with a readable `error`. Progress is saved after the platform accepts an upload, so a retry does not post twice.
 - **Cancel**: `DELETE /api/posts/:id` works while a post is still `scheduled`.
@@ -75,11 +75,11 @@ Customers need an Instagram **professional account** (Business or Creator, free 
 
 ## Frontend follow-ups
 
-- A "Connected accounts" area: `api.listSocialAccounts()`, `api.connectSocialAccount({ body: { platform } })` then `window.location = authorizeUrl`, `api.disconnectSocialAccount(...)`. Read `connected` / `connect_error` from the `/dashboard` query string to show a toast.
+- A "Connected accounts" area: `api.listSocialAccounts()`, `api.connectSocialAccount({ body: { platform } })` then `window.location = authorizeUrl`, `api.disconnectSocialAccount(...)`. Read `connected` / `connect_error` from the `/settings` query string to show a toast.
 - A "Post / schedule" dialog per clip: account picker (shorts to any platform, long edits to YouTube only), caption (max 5000 YouTube, 2200 TikTok/Instagram), date-time.
 - A posts list with status, error and `publishedUrl`, and cancel for scheduled posts.
-- Pricing page calling `api.createCheckoutSession({ body: { plan } })`, and a "Manage billing" button calling `api.createBillingPortalSession()`. Handle `?billing=success|cancelled`.
-- TikTok controls required by TikTok's audit (privacy level, comments/duet/stitch toggles). The contract will need optional fields on `schedulePost` for these; ask the integrations thread to add them.
+- Pricing page calling `api.createCheckoutSession({ body: { plan } })`, and a "Manage billing" button calling `api.createBillingPortalSession()`. Handle `?billing=success|cancelled` on `/settings`.
+- TikTok controls required by TikTok's audit: when the posting screen opens for a TikTok account, call `api.getTikTokCreatorInfo({ params: { id } })`. Show the creator's nickname/username, a privacy picker with only `privacyLevelOptions` (no preselected value), comment/duet/stitch toggles (disabled when `commentDisabled` etc. are true), and the commercial content disclosure (`isYourBrand`, `isBrandedContent`; branded content cannot be "only me"). Send the choices as `schedulePost({ body: { ..., tiktok: { privacyLevel, allowComments, allowDuet, allowStitch, isYourBrand, isBrandedContent } } })`. Without `tiktok`, the worker posts with the most open allowed level and all interactions on, which TikTok's audit will not accept.
 
 ## Not done yet
 

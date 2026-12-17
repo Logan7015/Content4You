@@ -14,11 +14,13 @@ import { requireUser, type AppContext } from "../context.js";
 import { HttpError, notFound, route } from "../lib/http.js";
 import { createStripe, priceForPlan, syncSubscription, hasPaidAccess } from "../integrations/billing.js";
 import { createState, verifyState } from "../integrations/oauthState.js";
+import { ProviderError } from "../integrations/http.js";
 import { providers, redirectUriFor } from "../integrations/providers.js";
+import { getCreatorInfo } from "../integrations/tiktok.js";
 
 /** Where the browser lands after connecting an account or finishing checkout. */
-const ACCOUNTS_PAGE = "/dashboard";
-const BILLING_PAGE = "/dashboard";
+const ACCOUNTS_PAGE = "/settings";
+const BILLING_PAGE = "/settings";
 
 /** Max caption length each platform accepts (YouTube: description). */
 export const CAPTION_LIMITS: Record<Platform, number> = { youtube: 5000, tiktok: 2200, instagram: 2200 };
@@ -131,6 +133,23 @@ export function integrationRoutes(app: FastifyInstance, ctx: AppContext) {
     return { ok: true as const };
   });
 
+  route(app, "getTikTokCreatorInfo", async ({ params }, req) => {
+    const { workspaceId } = await requireUser(ctx, req);
+    const [account] = await db
+      .select()
+      .from(schema.socialAccount)
+      .where(and(eq(schema.socialAccount.id, params.id), eq(schema.socialAccount.workspaceId, workspaceId)));
+    if (!account) throw notFound("Social account");
+    if (account.platform !== "tiktok") throw new HttpError(400, "wrong_platform", "This is not a TikTok account");
+    tokenKey();
+    try {
+      return await getCreatorInfo(db, env, account);
+    } catch (err) {
+      if (err instanceof ProviderError) throw new HttpError(502, "tiktok_error", err.message);
+      throw err;
+    }
+  });
+
   // ---------- Posts ----------
 
   route(app, "listPosts", async (_i, req) => {
@@ -164,6 +183,12 @@ export function integrationRoutes(app: FastifyInstance, ctx: AppContext) {
     if (clip.kind === "long" && account.platform !== "youtube") {
       throw new HttpError(400, "wrong_format", "Long-form edits can only be posted to YouTube");
     }
+    if (body.tiktok && account.platform !== "tiktok") {
+      throw new HttpError(400, "invalid_request", "TikTok settings can only be used with a TikTok account");
+    }
+    if (body.tiktok?.isBrandedContent && body.tiktok.privacyLevel === "SELF_ONLY") {
+      throw new HttpError(400, "invalid_request", "Branded content cannot be posted as private (only me)");
+    }
     const limit = CAPTION_LIMITS[account.platform];
     if (body.caption.length > limit) {
       throw new HttpError(400, "caption_too_long", `Captions on ${account.platform} can be at most ${limit} characters`);
@@ -187,6 +212,7 @@ export function integrationRoutes(app: FastifyInstance, ctx: AppContext) {
         clipId: clip.id,
         socialAccountId: account.id,
         caption: body.caption,
+        tiktokOptions: body.tiktok ?? null,
         scheduledFor: new Date(when),
       })
       .returning();
@@ -338,6 +364,7 @@ function serializePost(post: typeof schema.scheduledPost.$inferSelect, platform:
     scheduledFor: post.scheduledFor.toISOString(),
     publishedUrl: post.publishedUrl,
     error: post.error,
+    tiktok: post.tiktokOptions ?? null,
   };
 }
 

@@ -17,6 +17,7 @@ import {
   PLATFORMS,
   POST_STATUSES,
   SUBSCRIPTION_STATUSES,
+  TIKTOK_PRIVACY_LEVELS,
   VIDEO_STATUSES,
   WORKSPACE_ROLES,
 } from "./enums";
@@ -90,6 +91,35 @@ export const socialAccountSchema = z.object({
   connectedAt: isoDate,
 });
 
+/**
+ * TikTok-only post settings. TikTok's Direct Post rules require the user to
+ * choose these on the posting screen (no preselected privacy level).
+ */
+export const tiktokPostOptionsSchema = z.object({
+  /** Must be one of the account's privacyLevelOptions from getTikTokCreatorInfo. */
+  privacyLevel: z.enum(TIKTOK_PRIVACY_LEVELS),
+  allowComments: z.boolean().default(true),
+  allowDuet: z.boolean().default(true),
+  allowStitch: z.boolean().default(true),
+  /** Commercial content disclosure: promoting the creator's own business. */
+  isYourBrand: z.boolean().default(false),
+  /** Commercial content disclosure: paid partnership. Cannot be combined with SELF_ONLY. */
+  isBrandedContent: z.boolean().default(false),
+});
+
+/** What a TikTok account allows right now (TikTok creator_info). */
+export const tiktokCreatorInfoSchema = z.object({
+  username: z.string(),
+  nickname: z.string(),
+  avatarUrl: z.string().nullable(),
+  privacyLevelOptions: z.array(z.enum(TIKTOK_PRIVACY_LEVELS)),
+  /** true when the creator has turned these off in their TikTok settings; grey out the toggle. */
+  commentDisabled: z.boolean(),
+  duetDisabled: z.boolean(),
+  stitchDisabled: z.boolean(),
+  maxVideoPostDurationSec: z.number().nullable(),
+});
+
 export const scheduledPostSchema = z.object({
   id: z.string(),
   clipId: z.string(),
@@ -100,6 +130,7 @@ export const scheduledPostSchema = z.object({
   scheduledFor: isoDate,
   publishedUrl: z.string().nullable(),
   error: z.string().nullable(),
+  tiktok: tiktokPostOptionsSchema.nullable().optional(),
 });
 
 // ---------- Endpoint definitions ----------
@@ -253,6 +284,14 @@ export const contract = {
     response: z.object({ ok: z.literal(true) }),
   }),
 
+  /** Live posting limits for a TikTok account. Call when the posting screen opens. */
+  getTikTokCreatorInfo: endpoint({
+    method: "GET",
+    path: "/api/social-accounts/:id/tiktok-creator-info",
+    params: idParams,
+    response: tiktokCreatorInfoSchema,
+  }),
+
   listPosts: endpoint({
     method: "GET",
     path: "/api/posts",
@@ -268,6 +307,8 @@ export const contract = {
       caption: z.string().max(5000),
       /** Omit to publish now. */
       scheduledFor: isoDate.optional(),
+      /** Only for TikTok accounts. Strongly recommended there: TikTok's audit requires the user to pick these. */
+      tiktok: tiktokPostOptionsSchema.optional(),
     }),
     response: z.object({ post: scheduledPostSchema }),
   }),
@@ -318,5 +359,7 @@ export type CaptionStyle = z.infer<typeof captionStyleSchema>;
 export type TranscriptSegment = z.infer<typeof transcriptSegmentSchema>;
 export type SocialAccount = z.infer<typeof socialAccountSchema>;
 export type ScheduledPost = z.infer<typeof scheduledPostSchema>;
+export type TikTokPostOptions = z.infer<typeof tiktokPostOptionsSchema>;
+export type TikTokCreatorInfo = z.infer<typeof tiktokCreatorInfoSchema>;
 export type User = z.infer<typeof userSchema>;
 export type Workspace = z.infer<typeof workspaceSchema>;
