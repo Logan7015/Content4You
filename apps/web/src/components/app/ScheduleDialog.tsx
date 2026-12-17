@@ -1,11 +1,13 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import type { Clip, SocialAccount } from "@c4y/shared";
+import type { Clip, SocialAccount, TikTokCreatorInfo } from "@c4y/shared";
 import { api } from "@/lib/api";
 import { errorMessage } from "@/lib/errors";
 import { PLATFORM_META, platformsForKind } from "@/lib/platforms";
 import { nextSlot, suggestedTimes, toLocalInputValue } from "@/lib/schedule";
+import { EMPTY_TIKTOK_DRAFT, tiktokProblem, toTikTokOptions, type TikTokDraft } from "@/lib/tiktok";
+import { TikTokSettings } from "@/components/app/TikTokSettings";
 import { PlatformIcon } from "@/components/PlatformIcon";
 import { IconCheck } from "@/components/icons";
 import { Alert, Button, Field, Spinner, cx, inputClass } from "@/components/ui";
@@ -20,6 +22,8 @@ export function ScheduleDialog({ clip, onDone, onCancel }: { clip: Clip; onDone:
   const [when, setWhen] = useState(toLocalInputValue(nextSlot()));
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [tiktokDrafts, setTiktokDrafts] = useState<Record<string, TikTokDraft>>({});
+  const [tiktokInfo, setTiktokInfo] = useState<Record<string, TikTokCreatorInfo | null>>({});
 
   const allowed = platformsForKind(clip.kind);
 
@@ -39,11 +43,18 @@ export function ScheduleDialog({ clip, onDone, onCancel }: { clip: Clip; onDone:
   const limit = chosen.length ? Math.min(...chosen.map((a) => PLATFORM_META[a.platform].captionLimit)) : 2200;
   const scheduledDate = new Date(when);
   const inPast = mode === "later" && !(scheduledDate.getTime() > Date.now());
+  const clipLength = clip.endSec - clip.startSec;
+  const draftFor = (id: string) => tiktokDrafts[id] ?? EMPTY_TIKTOK_DRAFT;
+  const tiktokChosen = chosen.filter((a) => a.platform === "tiktok");
+  const tiktokError = tiktokChosen
+    .map((a) => tiktokProblem(draftFor(a.id), tiktokInfo[a.id] ?? null, clipLength))
+    .find((p) => p !== null);
 
   async function submit() {
     if (!chosen.length) return setError("Pick at least one account.");
     if (caption.length > limit) return setError(`The caption is too long for ${chosen.map((a) => PLATFORM_META[a.platform].name).join(", ")}.`);
     if (inPast) return setError("Pick a time in the future.");
+    if (tiktokError) return setError(tiktokError);
     setSubmitting(true);
     setError(null);
     const failures: string[] = [];
@@ -55,6 +66,7 @@ export function ScheduleDialog({ clip, onDone, onCancel }: { clip: Clip; onDone:
             socialAccountId: a.id,
             caption,
             ...(mode === "later" && { scheduledFor: scheduledDate.toISOString() }),
+            ...(a.platform === "tiktok" && { tiktok: toTikTokOptions(draftFor(a.id), tiktokInfo[a.id]!) }),
           },
         });
       } catch (e) {
@@ -141,6 +153,16 @@ export function ScheduleDialog({ clip, onDone, onCancel }: { clip: Clip; onDone:
           })}
         </div>
       </div>
+
+      {tiktokChosen.map((a) => (
+        <TikTokSettings
+          key={a.id}
+          account={a}
+          draft={draftFor(a.id)}
+          onChange={(d) => setTiktokDrafts((m) => ({ ...m, [a.id]: d }))}
+          onInfo={(info) => setTiktokInfo((m) => ({ ...m, [a.id]: info }))}
+        />
+      ))}
 
       <Field label="Caption" hint={<span className={caption.length > limit ? "text-red-400" : undefined}>{caption.length} / {limit.toLocaleString()}</span>}>
         <textarea className={cx(inputClass, "min-h-28 resize-y")} value={caption} onChange={(e) => setCaption(e.target.value)} />

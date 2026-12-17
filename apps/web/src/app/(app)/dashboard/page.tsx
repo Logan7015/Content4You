@@ -1,7 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import type { Video } from "@c4y/shared";
 import { api } from "@/lib/api";
 import { errorMessage } from "@/lib/errors";
@@ -15,14 +14,6 @@ import { Alert, Badge, EmptyState, PageHeader } from "@/components/ui";
 
 export default function Dashboard() {
   const me = useMe();
-  const router = useRouter();
-
-  // Social connect and Stripe checkout return here with a result in the query string; show it in Settings.
-  useEffect(() => {
-    const q = new URLSearchParams(window.location.search);
-    if (q.has("connected") || q.has("connect_error")) router.replace(`/settings?${q}#accounts`);
-    else if (q.has("billing")) router.replace(`/settings?${q}#billing`);
-  }, [router]);
   const [videos, setVideos] = useState<Video[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
