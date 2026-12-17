@@ -18,6 +18,7 @@ export interface ProbeResult {
   durationSec: number;
   width: number | null;
   height: number | null;
+  hasAudio: boolean;
 }
 
 export async function probe(ffprobe: string, input: string): Promise<ProbeResult> {
@@ -27,32 +28,105 @@ export async function probe(ffprobe: string, input: string): Promise<ProbeResult
     streams?: { codec_type?: string; width?: number; height?: number }[];
   };
   const v = json.streams?.find((s) => s.codec_type === "video");
-  return { durationSec: Number(json.format?.duration ?? 0), width: v?.width ?? null, height: v?.height ?? null };
+  return {
+    durationSec: Number(json.format?.duration ?? 0),
+    width: v?.width ?? null,
+    height: v?.height ?? null,
+    hasAudio: !!json.streams?.some((s) => s.codec_type === "audio"),
+  };
+}
+
+export interface RenderPlan {
+  input: string;
+  output: string;
+  kind: "short" | "long";
+  /** Source-time ranges to keep, in order (at least one). Played back to back. */
+  ranges: { startSec: number; endSec: number }[];
+  hasAudio: boolean;
+  /**
+   * Shorts only. center/track: crop a 9:16 window; centerExpr is an ffmpeg
+   * expression in t for the crop centre as a fraction of source width.
+   * fit: whole frame over a blurred, zoomed copy of itself.
+   */
+  frame?: { mode: "center" | "track" | "fit"; centerExpr?: string };
+  /** ASS subtitle file to burn in (already on the output timeline). */
+  assPath?: string;
 }
 
 /**
- * Builds ffmpeg args to cut [start, end] and format it.
- * short: center-crop to 9:16 at 1080x1920. long: 1920 wide, keep aspect.
- * TODO(backend): face/speaker-tracked reframe (clip.reframe) and burned-in
- * captions from the transcript (ASS subtitles via the `subtitles` filter).
+ * Builds ffmpeg args for one clip.
+ * short: 1080x1920, speaker-tracked crop or blurred-background fit.
+ * long:  1920x1080, letterboxed if the source isn't 16:9.
+ * Multiple ranges are trimmed and concatenated (jump cuts); captions are
+ * burned in last so they sit on top of everything.
  */
-export function renderArgs(opts: { input: string; output: string; startSec: number; endSec: number; kind: "short" | "long" }) {
-  const vf =
-    opts.kind === "short"
-      ? "crop='min(iw,ih*9/16)':'min(ih,iw*16/9)',scale=1080:1920,setsar=1"
-      : "scale=1920:-2,setsar=1";
+export function renderArgs(p: RenderPlan) {
+  const first = p.ranges[0]!;
+  const last = p.ranges[p.ranges.length - 1]!;
+  const base = first.startSec;
+  const f: string[] = [];
+  let v = "[0:v]";
+  let a: string | null = p.hasAudio ? "0:a:0" : null;
+
+  if (p.ranges.length > 1) {
+    const parts: string[] = [];
+    p.ranges.forEach((r, i) => {
+      const s = (r.startSec - base).toFixed(3);
+      const e = (r.endSec - base).toFixed(3);
+      f.push(`[0:v]trim=start=${s}:end=${e},setpts=PTS-STARTPTS[v${i}]`);
+      parts.push(`[v${i}]`);
+      if (p.hasAudio) {
+        f.push(`[0:a]atrim=start=${s}:end=${e},asetpts=PTS-STARTPTS[a${i}]`);
+        parts.push(`[a${i}]`);
+      }
+    });
+    f.push(`${parts.join("")}concat=n=${p.ranges.length}:v=1:a=${p.hasAudio ? 1 : 0}${p.hasAudio ? "[vc][ac]" : "[vc]"}`);
+    v = "[vc]";
+    a = p.hasAudio ? "[ac]" : null;
+  }
+
+  if (p.kind === "short") {
+    const mode = p.frame?.mode ?? "center";
+    if (mode === "fit") {
+      f.push(
+        `${v}split[bgsrc][fgsrc]`,
+        `[bgsrc]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,boxblur=30:2,eq=brightness=-0.08[bg]`,
+        `[fgsrc]scale=1080:1920:force_original_aspect_ratio=decrease[fg]`,
+        `[bg][fg]overlay=(W-w)/2:(H-h)/2,setsar=1[framed]`,
+      );
+    } else {
+      const cx = mode === "track" && p.frame?.centerExpr ? p.frame.centerExpr : "0.5";
+      f.push(
+        `${v}crop=w='min(iw,trunc(ih*9/16/2)*2)':h='min(ih,trunc(iw*16/9/2)*2)':x='max(0,min(iw-ow,(${cx})*iw-ow/2))':y='(ih-oh)/2',scale=1080:1920,setsar=1[framed]`,
+      );
+    }
+  } else {
+    f.push(`${v}scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2,setsar=1[framed]`);
+  }
+  v = "[framed]";
+
+  if (p.assPath) {
+    f.push(`${v}ass=filename='${escapeFilterPath(p.assPath)}'[vout]`);
+    v = "[vout]";
+  }
+
   return [
     "-y",
-    "-ss", String(opts.startSec),
-    "-to", String(opts.endSec),
-    "-i", opts.input,
-    "-vf", vf,
-    "-c:v", "libx264", "-preset", "veryfast", "-crf", "21",
-    "-c:a", "aac", "-b:a", "160k",
+    "-ss", String(first.startSec),
+    "-to", String(last.endSec),
+    "-i", p.input,
+    "-filter_complex", f.join(";"),
+    "-map", v,
+    ...(a ? ["-map", a] : []),
+    "-c:v", "libx264", "-preset", "veryfast", "-crf", "21", "-pix_fmt", "yuv420p",
+    ...(a ? ["-c:a", "aac", "-b:a", "160k"] : []),
     "-movflags", "+faststart",
-    opts.output,
+    p.output,
   ];
 }
+
+/** Paths come from mkdtemp, so only quotes and backslashes need handling. */
+const escapeFilterPath = (path: string) => path.replace(/\\/g, "/").replace(/'/g, "");
 
 export function thumbnailArgs(input: string, output: string, atSec: number) {
   return ["-y", "-ss", String(atSec), "-i", input, "-frames:v", "1", "-q:v", "3", output];

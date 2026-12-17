@@ -1,15 +1,24 @@
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { eq, schema, type Db } from "@c4y/db";
 import { storageKeys } from "@c4y/shared";
 import type { WorkerEnv } from "../env.js";
-import { renderArgs, run, thumbnailArgs } from "../ffmpeg.js";
+import { probe, renderArgs, run, thumbnailArgs, type RenderPlan } from "../ffmpeg.js";
 import type { Storage } from "../storage.js";
+import { buildAss } from "./captions.js";
+import { analyzeReframe, cropCenterExpr, isReframe, reframeCovers, type Reframe } from "./reframe.js";
+import { mapWordsToOutput, normalizeRanges, totalDuration, type Range, type TimedWord } from "./timeline.js";
 
-/** Renders one clip to MP4 + JPG thumbnail and uploads both. */
-export async function renderClip(deps: { env: WorkerEnv; db: Db; storage: Storage }, clipId: string) {
+type Deps = { env: WorkerEnv; db: Db; storage: Storage; log?: (msg: string) => void };
+
+/**
+ * Renders one clip to MP4 + JPG thumbnail and uploads both:
+ * cut (and jump-cut long edits), reframe shorts to 9:16, burn in captions.
+ */
+export async function renderClip(deps: Deps, clipId: string) {
   const { env, db, storage } = deps;
+  const log = deps.log ?? (() => {});
   const [row] = await db
     .select({ clip: schema.clip, video: schema.video })
     .from(schema.clip)
@@ -22,14 +31,43 @@ export async function renderClip(deps: { env: WorkerEnv; db: Db; storage: Storag
   const dir = await mkdtemp(join(tmpdir(), "c4y-render-"));
   try {
     const input = await storage.readUrl(video.sourceKey);
-    const out = join(dir, "clip.mp4");
+    const meta = await probe(env.FFPROBE_PATH, input);
+    const ranges = clipRanges(clip);
+    const plan: RenderPlan = { input, output: join(dir, "clip.mp4"), kind: clip.kind, ranges, hasAudio: meta.hasAudio };
+
+    if (clip.kind === "short") {
+      const reframe = await getReframe(deps, clip, meta, input).catch((e: Error) => {
+        log(`clip ${clipId}: reframe failed, using centre crop: ${e.message}`);
+        return null;
+      });
+      plan.frame =
+        reframe?.mode === "track"
+          ? { mode: "track", centerExpr: cropCenterExpr(reframe.keyframes, clip.startSec, clip.endSec) }
+          : { mode: reframe?.mode ?? "center" };
+    }
+
+    if (clip.captionsEnabled) {
+      const words = await captionWords(db, video.id, ranges);
+      const ass = buildAss({
+        words,
+        width: clip.kind === "short" ? 1080 : 1920,
+        height: clip.kind === "short" ? 1920 : 1080,
+        kind: clip.kind,
+        style: clip.captionStyle ?? null,
+      });
+      if (ass) {
+        plan.assPath = join(dir, "captions.ass");
+        await writeFile(plan.assPath, ass, "utf8");
+      }
+    }
+
+    await run(env.FFMPEG_PATH, renderArgs(plan));
     const thumb = join(dir, "thumb.jpg");
-    await run(env.FFMPEG_PATH, renderArgs({ input, output: out, startSec: clip.startSec, endSec: clip.endSec, kind: clip.kind }));
-    await run(env.FFMPEG_PATH, thumbnailArgs(out, thumb, Math.min(1, (clip.endSec - clip.startSec) / 2)));
+    await run(env.FFMPEG_PATH, thumbnailArgs(plan.output, thumb, Math.min(1, totalDuration(ranges) / 2)));
 
     const outputKey = storageKeys.clip(video.workspaceId, video.id, clip.id);
     const thumbnailKey = storageKeys.thumbnail(video.workspaceId, video.id, clip.id);
-    await storage.uploadFile(outputKey, out, "video/mp4");
+    await storage.uploadFile(outputKey, plan.output, "video/mp4");
     await storage.uploadFile(thumbnailKey, thumb, "image/jpeg");
     await db.update(schema.clip).set({ status: "ready", outputKey, thumbnailKey }).where(eq(schema.clip.id, clipId));
   } catch (err) {
@@ -41,4 +79,52 @@ export async function renderClip(deps: { env: WorkerEnv; db: Db; storage: Storag
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
+}
+
+type ClipRow = typeof schema.clip.$inferSelect;
+
+/**
+ * The source ranges to render. editSegments are clamped to the clip's
+ * current start/end, so a user trim in the editor still applies to a
+ * multi-cut long edit.
+ */
+export function clipRanges(clip: Pick<ClipRow, "startSec" | "endSec" | "editSegments">): Range[] {
+  const whole = [{ startSec: clip.startSec, endSec: clip.endSec }];
+  if (!clip.editSegments?.length) return whole;
+  const ranges = normalizeRanges(clip.editSegments, clip.startSec, clip.endSec);
+  return ranges.length ? ranges : whole;
+}
+
+/** Reuses the stored reframe if it covers the clip, otherwise analyses and stores it. */
+async function getReframe(
+  deps: Deps,
+  clip: ClipRow,
+  meta: { width: number | null; height: number | null },
+  input: string,
+): Promise<Reframe | null> {
+  if (isReframe(clip.reframe) && reframeCovers(clip.reframe, clip.startSec, clip.endSec)) return clip.reframe;
+  if (!meta.width || !meta.height) return null;
+  const reframe = await analyzeReframe({
+    env: deps.env,
+    input,
+    startSec: clip.startSec,
+    endSec: clip.endSec,
+    srcWidth: meta.width,
+    srcHeight: meta.height,
+  });
+  // Only cache real analysis; a centre fallback (e.g. no API key yet) should be retried next time.
+  if (reframe.mode !== "center" || meta.width / meta.height <= 9 / 16 + 0.02) {
+    await deps.db
+      .update(schema.clip)
+      .set({ reframe: reframe as unknown as Record<string, unknown> })
+      .where(eq(schema.clip.id, clip.id));
+  }
+  return reframe;
+}
+
+async function captionWords(db: Db, videoId: string, ranges: Range[]): Promise<TimedWord[]> {
+  const [t] = await db.select().from(schema.transcript).where(eq(schema.transcript.videoId, videoId));
+  if (!t) return [];
+  const words = t.segments.flatMap((s) => s.words ?? []);
+  return mapWordsToOutput(words, ranges);
 }

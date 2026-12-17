@@ -16,7 +16,11 @@ const schema = z.object({
   FFMPEG_PATH: z.string().default("ffmpeg"),
   FFPROBE_PATH: z.string().default("ffprobe"),
   OPENAI_API_KEY: z.string().optional(),
+  /** Claude: picks clips and tracks the speaker for 9:16 reframing. Without it, placeholder clips + center crop. */
   ANTHROPIC_API_KEY: z.string().optional(),
+  CLIP_AI_MODEL: z.string().default("claude-opus-5-5"),
+  /** Deepgram: speech to text with word timestamps. Without it, no transcript and no captions. */
+  DEEPGRAM_API_KEY: z.string().optional(),
 });
 
 export type WorkerEnv = z.infer<typeof schema>;

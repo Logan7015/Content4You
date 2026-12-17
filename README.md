@@ -34,10 +34,24 @@ The API registers routes from it (`route(app, "getVideo", ...)`) and the web app
 
 1. Web calls `createUpload`, gets a presigned URL and PUTs the file directly to storage.
 2. Web calls `completeUpload`, which queues a `video-pipeline` job.
-3. Worker probes the file, transcribes it, picks clips, then renders each one (9:16 crop for shorts, 1920-wide for long edits) and uploads MP4 + thumbnail.
+3. Worker probes the file, transcribes it (Deepgram, word timestamps), asks Claude for the best shorts and 1-2 long-form edits, then renders each one and uploads MP4 + thumbnail. Shorts are 1080x1920 with the crop following the speaker and word-by-word captions burned in. Long edits are 1920x1080 with tangents and long pauses cut out.
 4. Web polls `getVideo` and shows clips with download links.
 
-Today transcription returns nothing and clip selection returns evenly spaced placeholders, so the whole flow works end to end while the real AI steps get built.
+Without `DEEPGRAM_API_KEY` and `ANTHROPIC_API_KEY` the worker falls back to evenly spaced clips with a centre crop and no captions, so the flow still works end to end in development.
+
+### How the AI steps work
+
+| Step | File | What it does |
+| --- | --- | --- |
+| Transcribe | `apps/worker/src/pipeline/transcribe.ts` | ffmpeg extracts mono 16 kHz audio, Deepgram `nova-3` returns words with timestamps, split into sentence segments |
+| Pick clips | `apps/worker/src/pipeline/selectClips.ts` | Claude reads the numbered transcript and answers in segment numbers, so cuts land on sentence boundaries. Shorts are 12-90s and don't overlap. Long edits keep chosen sections, then pauses over 1.2s are cut (`clip.edit_segments`) |
+| Reframe | `apps/worker/src/pipeline/reframe.ts` | Up to 36 frames go to Claude as one contact sheet; it says where the speaker is. That becomes a few steady crop positions with hard cuts between them (`clip.reframe`, reused on re-render). No person on screen: the full frame over a blurred background |
+| Captions | `apps/worker/src/pipeline/captions.ts` | ASS subtitles from the word timestamps. `bold` (default): 2-3 words, uppercase, spoken word highlighted. Also `clean` and `minimal`. Respects `captionStyle` colours, font and position |
+| Render | `apps/worker/src/ffmpeg.ts` | One ffmpeg filter graph: trim + concat, crop or blur-fit, scale, burn captions |
+
+Captions use the **Inter** font when installed (`apt install fonts-inter`), otherwise the system sans-serif. The worker image needs ffmpeg built with libass (the Debian/Ubuntu package is).
+
+Rough AI cost per hour of source, at list prices when this was written (check current pricing): Deepgram about $0.25-0.30, Claude about $0.20-0.30 for clip picking plus about $0.01 per short for reframing.
 
 ## Running it locally
 
@@ -70,9 +84,9 @@ Open http://localhost:3000, sign up, upload a video. Storage console: http://loc
 | --- | --- |
 | Auth (email + password, optional Google) | Working |
 | Upload to storage, processing queue | Working |
-| Render shorts (9:16) and long edits, thumbnails, downloads | Working (center crop, no captions yet) |
-| Transcription | Stub, `apps/worker/src/pipeline/transcribe.ts` |
-| AI clip selection | Placeholder, `apps/worker/src/pipeline/selectClips.ts` |
-| Burned-in captions, speaker-tracked reframe | TODO in `apps/worker/src/ffmpeg.ts` |
+| Render shorts (9:16) and long edits, thumbnails, downloads | Working |
+| Transcription (Deepgram) | Working, needs `DEEPGRAM_API_KEY` |
+| AI clip selection, long-form edits (Claude) | Working, needs `ANTHROPIC_API_KEY` |
+| Burned-in captions, speaker-tracked reframe | Working |
 | YouTube / TikTok / Instagram posting | Endpoints return 501, `apps/api/src/routes/integrations.ts` |
 | Stripe billing | Endpoints return 501, same file |
