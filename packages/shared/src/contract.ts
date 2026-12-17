@@ -202,6 +202,19 @@ export const contract = {
     response: z.object({ video: videoSchema }),
   }),
 
+  /**
+   * Re-picks a ready video's shorts at a new target length and renders them.
+   * Long edits are kept, and so are shorts that are scheduled or posted.
+   * 409 while the video is still processing.
+   */
+  regenerateShorts: endpoint({
+    method: "POST",
+    path: "/api/videos/:id/regenerate-shorts",
+    params: idParams,
+    body: z.object({ shortClipSec: z.number().int().min(SHORT_LENGTH.minSec).max(SHORT_LENGTH.maxSec) }),
+    response: z.object({ video: videoSchema }),
+  }),
+
   listVideos: endpoint({
     method: "GET",
     path: "/api/videos",
