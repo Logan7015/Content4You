@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod";
 import type { WorkerEnv } from "../env.js";
-import { run } from "../ffmpeg.js";
+import { escapeFilterPath, run } from "../ffmpeg.js";
 import { claudeClient, REFUSAL_FALLBACK } from "./ai.js";
 import { round } from "./timeline.js";
 
@@ -103,11 +103,24 @@ The clip will be cropped to a narrow vertical 9:16 window for TikTok/Reels. For 
   }
 }
 
+/** Windows ffmpeg builds (e.g. Gyan) have no fontconfig; drawtext crashes without an explicit font file. */
+const DEFAULT_FONT_FILE = process.platform === "win32" ? "C:/Windows/Fonts/arial.ttf" : undefined;
+
 /** One JPEG grid of numbered frames sampled every `interval` seconds. */
-export function contactSheetArgs(o: { input: string; output: string; startSec: number; endSec: number; interval: number; rows: number }) {
+export function contactSheetArgs(o: {
+  input: string;
+  output: string;
+  startSec: number;
+  endSec: number;
+  interval: number;
+  rows: number;
+  fontFile?: string;
+}) {
+  const fontFile = o.fontFile ?? DEFAULT_FONT_FILE;
+  const font = fontFile ? `fontfile='${escapeFilterPath(fontFile)}':` : "";
   return [
     "-y", "-ss", String(o.startSec), "-to", String(o.endSec), "-i", o.input,
-    "-vf", `fps=1/${o.interval.toFixed(3)},scale=320:-2,drawtext=text='%{n}':x=6:y=6:fontsize=22:fontcolor=yellow:box=1:boxcolor=black@0.6,tile=${GRID_COLS}x${o.rows}:padding=6:color=black`,
+    "-vf", `fps=1/${o.interval.toFixed(3)},scale=320:-2,drawtext=${font}text='%{n}':x=6:y=6:fontsize=22:fontcolor=yellow:box=1:boxcolor=black@0.6,tile=${GRID_COLS}x${o.rows}:padding=6:color=black`,
     "-frames:v", "1", "-q:v", "4", o.output,
   ];
 }
