@@ -1,6 +1,6 @@
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod";
-import type { ClipKind, TranscriptSegment } from "@c4y/shared";
+import { SHORT_HARD_MAX_SEC, SHORT_HARD_MIN_SEC, shortLengthWindow, type ClipKind, type TranscriptSegment } from "@c4y/shared";
 import type { WorkerEnv } from "../env.js";
 import { claudeClient, REFUSAL_FALLBACK } from "./ai.js";
 import { normalizeRanges, removePauses, round, totalDuration, type Range, type TimedWord } from "./timeline.js";
@@ -17,8 +17,11 @@ export interface ClipCandidate {
   editSegments: Range[] | null;
 }
 
-export const SHORT_MIN_SEC = 12;
-export const SHORT_MAX_SEC = 90;
+export const SHORT_MIN_SEC = SHORT_HARD_MIN_SEC;
+export const SHORT_MAX_SEC = SHORT_HARD_MAX_SEC;
+
+/** Accepted short length range: around the user's target from the uploader slider. */
+export type ShortLength = ReturnType<typeof shortLengthWindow>;
 
 /** How many clips to ask for, by source length. */
 export function clipTargets(durationSec: number) {
@@ -44,10 +47,13 @@ export async function selectClips(opts: {
   segments: TranscriptSegment[] | null;
   videoTitle: string;
   log: (msg: string) => void;
+  /** Target short length in seconds (uploader slider); default SHORT_LENGTH.defaultSec. */
+  shortClipSec?: number;
 }): Promise<ClipCandidate[]> {
   const { env, durationSec, segments, videoTitle, log } = opts;
+  const length = shortLengthWindow(opts.shortClipSec);
   const client = claudeClient(env);
-  if (!client || !segments?.length || durationSec < 20) return placeholderClips(durationSec);
+  if (!client || !segments?.length || durationSec < 20) return placeholderClips(durationSec, length.targetSec);
 
   const targets = clipTargets(durationSec);
   try {
@@ -64,6 +70,7 @@ export async function selectClips(opts: {
             `Video title: ${videoTitle}`,
             `Duration: ${fmt(durationSec)}`,
             `Pick up to ${targets.shorts} shorts and exactly ${targets.longEdits} long-form edit(s).`,
+            `Short length: aim for about ${length.targetSec} seconds each, between ${length.minSec}s and ${length.maxSec}s.`,
             "",
             "Transcript (one numbered segment per line: [n] start-end text):",
             formatTranscript(segments),
@@ -73,14 +80,14 @@ export async function selectClips(opts: {
     });
     if (response.stop_reason === "refusal" || !response.parsed_output) {
       log(`clip selection: no usable answer (stop_reason=${response.stop_reason}), using placeholders`);
-      return placeholderClips(durationSec);
+      return placeholderClips(durationSec, length.targetSec);
     }
-    const clips = finalizeSelection(response.parsed_output, segments, durationSec, targets);
-    return clips.length ? clips : placeholderClips(durationSec);
+    const clips = finalizeSelection(response.parsed_output, segments, durationSec, targets, length);
+    return clips.length ? clips : placeholderClips(durationSec, length.targetSec);
   } catch (err) {
     // A failed AI call shouldn't fail the upload; the user still gets clips to edit.
     log(`clip selection failed, using placeholders: ${(err as Error).message}`);
-    return placeholderClips(durationSec);
+    return placeholderClips(durationSec, length.targetSec);
   }
 }
 
@@ -114,7 +121,7 @@ You get a numbered transcript. Answer only in segment numbers; the system conver
 
 SHORTS (vertical, for TikTok, Instagram Reels, YouTube Shorts)
 - Each short is one continuous run of segments, firstSegment to lastSegment inclusive.
-- Ideal length 20-60 seconds; never under ${SHORT_MIN_SEC}s or over ${SHORT_MAX_SEC}s.
+- Length: the user message gives a target and a range. Stay inside the range and as close to the target as the sentence boundaries allow; never under ${SHORT_MIN_SEC}s or over ${SHORT_MAX_SEC}s.
 - The first sentence must hook a scroller on its own: a bold claim, a surprising number, a question, a strong opinion, or the start of a story. Don't start on filler ("so", "um", "yeah and"), or mid-thought.
 - It must make sense with no other context and land a payoff: an insight, punchline, tip, or conclusion. End on a complete sentence.
 - Prefer moments with emotion, specifics, contrarian takes, practical advice, or quotable lines. Skip housekeeping, sponsor reads, and intros.
@@ -152,7 +159,10 @@ export function finalizeSelection(
   segments: TranscriptSegment[],
   durationSec: number,
   targets: { shorts: number; longEdits: number },
+  length: ShortLength = shortLengthWindow(undefined),
 ): ClipCandidate[] {
+  const minLen = length.minSec;
+  const maxLen = length.maxSec;
   const n = segments.length;
   const valid = (i: number) => Number.isInteger(i) && i >= 0 && i < n;
   // Small lead-in so the first word isn't clipped; tail so the last word rings out.
@@ -166,12 +176,13 @@ export function finalizeSelection(
     if (!valid(s.firstSegment) || !valid(s.lastSegment)) continue;
     const first = Math.min(s.firstSegment, s.lastSegment);
     let last = Math.max(s.firstSegment, s.lastSegment);
-    while (last > first && endOf(last) - startOf(first) > SHORT_MAX_SEC) last--;
-    while (last < n - 1 && endOf(last) - startOf(first) < SHORT_MIN_SEC) last++;
+    while (last > first && endOf(last) - startOf(first) > maxLen) last--;
+    // Extend a too-short pick by whole sentences, without overshooting the range.
+    while (last < n - 1 && endOf(last) - startOf(first) < minLen && endOf(last + 1) - startOf(first) <= maxLen) last++;
     const startSec = round(startOf(first));
     let endSec = round(endOf(last));
     // A single very long sentence: hard-cap rather than drop it.
-    if (endSec - startSec > SHORT_MAX_SEC) endSec = round(startSec + SHORT_MAX_SEC);
+    if (endSec - startSec > maxLen) endSec = round(startSec + maxLen);
     if (endSec - startSec < SHORT_MIN_SEC / 2) continue;
     const overlaps = shorts.some((o) => overlap(o, { startSec, endSec }) > 0.25 * Math.min(endSec - startSec, o.endSec - o.startSec));
     if (overlaps) continue;
@@ -234,7 +245,7 @@ const overlap = (a: Range, b: Range) => Math.max(0, Math.min(a.endSec, b.endSec)
  * Evenly spaced clips, used when there is no transcript or no AI key, so the
  * pipeline and frontend still work end to end.
  */
-export function placeholderClips(durationSec: number): ClipCandidate[] {
+export function placeholderClips(durationSec: number, shortSec: number = shortLengthWindow(undefined).targetSec): ClipCandidate[] {
   const clips: ClipCandidate[] = [];
   if (durationSec <= 0) return clips;
 
@@ -249,7 +260,7 @@ export function placeholderClips(durationSec: number): ClipCandidate[] {
     editSegments: null,
   });
 
-  const len = Math.min(30, durationSec);
+  const len = Math.min(shortSec, durationSec);
   const count = Math.min(5, Math.max(1, Math.floor(durationSec / 60)));
   const step = durationSec / count;
   for (let i = 0; i < count; i++) {

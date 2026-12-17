@@ -17,7 +17,7 @@ const log = (msg: string) => console.log(`[worker] ${msg}`);
 const workers = [
   new Worker<VideoPipelineJob>(
     QUEUES.videoPipeline,
-    (job: Job<VideoPipelineJob>) => runVideoPipeline({ env, db, storage, log }, job.data.videoId),
+    (job: Job<VideoPipelineJob>) => runVideoPipeline({ env, db, storage, log }, job.data.videoId, { shortClipSec: job.data.shortClipSec }),
     { connection, concurrency: env.WORKER_CONCURRENCY, lockDuration: 10 * 60_000 },
   ),
   new Worker<RenderClipJob>(

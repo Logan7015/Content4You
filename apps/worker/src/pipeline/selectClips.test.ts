@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { TranscriptSegment } from "@c4y/shared";
+import { shortLengthWindow, type TranscriptSegment } from "@c4y/shared";
 import { clipTargets, finalizeSelection, placeholderClips, SHORT_MAX_SEC, type Selection } from "./selectClips.js";
 
 /** 120 sentences, 5s each with a 0.5s pause, words every ~1s. */
@@ -26,7 +26,7 @@ const short = (first: number, last: number, score = 50) => ({
 
 describe("placeholderClips", () => {
   it("returns one long edit and shorts inside the video", () => {
-    const clips = placeholderClips(600);
+    const clips = placeholderClips(600, 30);
     expect(clips.filter((c) => c.kind === "long")).toHaveLength(1);
     const shorts = clips.filter((c) => c.kind === "short");
     expect(shorts.length).toBe(5);
@@ -35,6 +35,11 @@ describe("placeholderClips", () => {
       expect(c.endSec).toBeLessThanOrEqual(600);
       expect(c.endSec - c.startSec).toBe(30);
     }
+  });
+  it("uses the target length, 45s by default", () => {
+    const len = (clips: ReturnType<typeof placeholderClips>) => clips.filter((c) => c.kind === "short").map((c) => c.endSec - c.startSec);
+    expect(new Set(len(placeholderClips(600)))).toEqual(new Set([45]));
+    expect(new Set(len(placeholderClips(600, 75)))).toEqual(new Set([75]));
   });
   it("handles very short videos", () => {
     const shorts = placeholderClips(12).filter((c) => c.kind === "short");
@@ -76,6 +81,22 @@ describe("finalizeSelection", () => {
     const [long, tiny] = finalizeSelection(sel, segs, duration, targets).filter((c) => c.kind === "short");
     expect(long!.endSec - long!.startSec).toBeLessThanOrEqual(SHORT_MAX_SEC);
     expect(tiny!.endSec - tiny!.startSec).toBeGreaterThanOrEqual(12);
+  });
+
+  it("keeps shorts inside the window around the target length", () => {
+    // short(0, 40) is ~220s; short(60, 60) is one 5s sentence.
+    const sel: Selection = { shorts: [short(0, 40, 90), short(60, 60, 50)], longEdits: [] };
+    for (const target of [15, 30, 60, 90]) {
+      const w = shortLengthWindow(target);
+      const lens = finalizeSelection(sel, segs, duration, targets, w)
+        .filter((c) => c.kind === "short")
+        .map((c) => c.endSec - c.startSec);
+      expect(lens).toHaveLength(2);
+      for (const l of lens) {
+        expect(l).toBeLessThanOrEqual(w.maxSec + 0.01);
+        expect(l).toBeGreaterThanOrEqual(w.minSec - 0.01);
+      }
+    }
   });
 
   it("caps the number of shorts", () => {
