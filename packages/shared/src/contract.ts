@@ -11,7 +11,10 @@
  */
 import { z } from "zod";
 import {
+  APPROVAL_STATUSES,
+  BRAND_ASSET_KINDS,
   CLIP_KINDS,
+  LOGO_POSITIONS,
   CLIP_STATUSES,
   PLANS,
   PLATFORMS,
@@ -33,16 +36,31 @@ export const userSchema = z.object({
   image: z.string().nullable(),
 });
 
+/** White-label settings. Shown instead of Content4You branding where set (agency plan). */
+export const brandingSchema = z.object({
+  /** Shown in the app header and on client review pages. Null = "Content4You". */
+  brandName: z.string().nullable(),
+  logoUrl: z.string().nullable(),
+  /** Hex colour, e.g. #6D5BFF. */
+  accentColor: z.string().nullable(),
+  /** Hides "Powered by Content4You" on client-facing pages. */
+  hidePoweredBy: z.boolean(),
+});
+
 export const workspaceSchema = z.object({
   id: z.string(),
   name: z.string(),
   role: z.enum(WORKSPACE_ROLES),
   plan: z.enum(PLANS),
   subscriptionStatus: z.enum(SUBSCRIPTION_STATUSES).nullable(),
+  /** Null when the workspace uses the default branding. */
+  branding: brandingSchema.nullable().optional(),
 });
 
 export const videoSchema = z.object({
   id: z.string(),
+  /** The agency client this video belongs to. Null = the workspace's own content. */
+  clientId: z.string().nullable().optional(),
   title: z.string(),
   status: z.enum(VIDEO_STATUSES),
   durationSec: z.number().nullable(),
@@ -73,6 +91,106 @@ export const clipSchema = z.object({
   captionStyle: captionStyleSchema.nullable(),
   thumbnailUrl: z.string().nullable(),
   createdAt: isoDate,
+  clientId: z.string().nullable().optional(),
+  approvalStatus: z.enum(APPROVAL_STATUSES).optional(),
+  /** The client's note when they asked for changes. */
+  approvalNote: z.string().nullable().optional(),
+  /** Who approved or asked for changes, as they typed their name. */
+  approvalBy: z.string().nullable().optional(),
+});
+
+/** A client's look, applied to every clip made for them. */
+export const brandKitSchema = z.object({
+  /** Default caption look for new clips. */
+  captionStyle: captionStyleSchema.nullable().optional(),
+  /** Storage key of an uploaded .ttf/.otf; set captionStyle.fontFamily to the font's family name. */
+  fontKey: z.string().nullable().optional(),
+  /** Storage key of an uploaded PNG logo, burned in as a watermark. */
+  logoKey: z.string().nullable().optional(),
+  logoPosition: z.enum(LOGO_POSITIONS).default("top-right"),
+  /** Logo width as a fraction of the video width. */
+  logoScale: z.number().min(0.05).max(0.4).default(0.14),
+  logoOpacity: z.number().min(0.1).max(1).default(0.9),
+  watermarkShorts: z.boolean().default(true),
+  watermarkLong: z.boolean().default(true),
+  /** Added to the end of every post caption by default, e.g. hashtags or a link. */
+  captionFooter: z.string().max(1000).nullable().optional(),
+});
+
+export const clientSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  brandKit: brandKitSchema,
+  /** Presigned preview of brandKit.logoKey. */
+  logoUrl: z.string().nullable(),
+  /** Posts wait for the client to approve the clip. */
+  requireApproval: z.boolean(),
+  archived: z.boolean(),
+  createdAt: isoDate,
+});
+
+export const memberSchema = z.object({
+  userId: z.string(),
+  name: z.string(),
+  email: z.string(),
+  role: z.enum(WORKSPACE_ROLES),
+  joinedAt: isoDate,
+});
+
+export const inviteSchema = z.object({
+  id: z.string(),
+  email: z.string(),
+  role: z.enum(WORKSPACE_ROLES).exclude(["owner"]),
+  /** Share this with the person; it signs them into the workspace. */
+  url: z.string(),
+  expiresAt: isoDate,
+  createdAt: isoDate,
+});
+
+export const usageSchema = z.object({
+  plan: z.enum(PLANS),
+  periodStart: isoDate,
+  periodEnd: isoDate,
+  minutesUsed: z.number(),
+  minutesAllowed: z.number(),
+  clients: z.number(),
+  /** null = unlimited */
+  maxClients: z.number().nullable(),
+  includedClients: z.number(),
+  extraClients: z.number(),
+  seatsUsed: z.number(),
+  seats: z.number(),
+  approvals: z.boolean(),
+  whiteLabel: z.boolean(),
+});
+
+export const whiteLabelSchema = brandingSchema.extend({
+  logoKey: z.string().nullable(),
+  customDomain: z.string().nullable(),
+  customDomainVerified: z.boolean(),
+  /** DNS records the agency must add for the custom domain. */
+  dns: z
+    .object({
+      cname: z.object({ host: z.string(), value: z.string() }).nullable(),
+      txt: z.object({ host: z.string(), value: z.string() }),
+    })
+    .nullable(),
+});
+
+/** What a client sees on their review page (no sign-in). */
+export const reviewClipSchema = z.object({
+  id: z.string(),
+  videoTitle: z.string(),
+  title: z.string(),
+  description: z.string().nullable(),
+  kind: z.enum(CLIP_KINDS),
+  durationSec: z.number(),
+  videoUrl: z.string().nullable(),
+  thumbnailUrl: z.string().nullable(),
+  approvalStatus: z.enum(APPROVAL_STATUSES),
+  approvalNote: z.string().nullable(),
+  approvalBy: z.string().nullable(),
+  updatedAt: isoDate,
 });
 
 export const transcriptSegmentSchema = z.object({
@@ -86,6 +204,8 @@ export const transcriptSegmentSchema = z.object({
 
 export const socialAccountSchema = z.object({
   id: z.string(),
+  /** Which client this account posts for. Null = the workspace's own account. */
+  clientId: z.string().nullable().optional(),
   platform: z.enum(PLATFORMS),
   displayName: z.string(),
   connectedAt: isoDate,
@@ -169,6 +289,271 @@ export const contract = {
     response: z.object({ user: userSchema, workspace: workspaceSchema }),
   }),
 
+  // --- Workspaces and team (agency) ---
+
+  /** Every workspace the user belongs to (their own plus agencies that invited them). */
+  listWorkspaces: endpoint({
+    method: "GET",
+    path: "/api/workspaces",
+    response: z.object({
+      workspaces: z.array(z.object({ id: z.string(), name: z.string(), role: z.enum(WORKSPACE_ROLES), active: z.boolean() })),
+    }),
+  }),
+
+  /** Makes a workspace the active one for this browser (stored in a cookie). */
+  switchWorkspace: endpoint({
+    method: "POST",
+    path: "/api/workspaces/switch",
+    body: z.object({ workspaceId: z.string() }),
+    response: z.object({ ok: z.literal(true) }),
+  }),
+
+  renameWorkspace: endpoint({
+    method: "PATCH",
+    path: "/api/workspace",
+    body: z.object({ name: z.string().trim().min(1).max(100) }),
+    response: z.object({ ok: z.literal(true) }),
+  }),
+
+  /** Plan limits and what the workspace has used this billing period. */
+  getUsage: endpoint({
+    method: "GET",
+    path: "/api/usage",
+    response: usageSchema,
+  }),
+
+  listMembers: endpoint({
+    method: "GET",
+    path: "/api/team",
+    response: z.object({ members: z.array(memberSchema), invites: z.array(inviteSchema) }),
+  }),
+
+  /** Owners and admins only. Returns a link to send to the person (no email is sent yet). */
+  inviteMember: endpoint({
+    method: "POST",
+    path: "/api/team/invites",
+    body: z.object({
+      email: z.string().trim().toLowerCase().pipe(z.email()),
+      role: z.enum(WORKSPACE_ROLES).exclude(["owner"]).default("member"),
+    }),
+    response: z.object({ invite: inviteSchema }),
+  }),
+
+  revokeInvite: endpoint({
+    method: "DELETE",
+    path: "/api/team/invites/:id",
+    params: idParams,
+    response: z.object({ ok: z.literal(true) }),
+  }),
+
+  updateMemberRole: endpoint({
+    method: "PATCH",
+    path: "/api/team/members/:userId",
+    params: z.object({ userId: z.string() }),
+    body: z.object({ role: z.enum(WORKSPACE_ROLES) }),
+    response: z.object({ ok: z.literal(true) }),
+  }),
+
+  /** Remove someone from the workspace. Members can remove themselves (leave). */
+  removeMember: endpoint({
+    method: "DELETE",
+    path: "/api/team/members/:userId",
+    params: z.object({ userId: z.string() }),
+    response: z.object({ ok: z.literal(true) }),
+  }),
+
+  /** Public: who is inviting, for the invite page. */
+  getInvite: endpoint({
+    method: "GET",
+    path: "/api/public/invites/:token",
+    params: z.object({ token: z.string() }),
+    response: z.object({
+      workspaceName: z.string(),
+      email: z.string(),
+      role: z.enum(WORKSPACE_ROLES),
+      expired: z.boolean(),
+      branding: brandingSchema.nullable(),
+    }),
+  }),
+
+  /** Signed in: joins the workspace from an invite link and makes it active. */
+  acceptInvite: endpoint({
+    method: "POST",
+    path: "/api/team/invites/accept",
+    body: z.object({ token: z.string() }),
+    response: z.object({ workspaceId: z.string() }),
+  }),
+
+  // --- Clients and brand kits (agency) ---
+
+  listClients: endpoint({
+    method: "GET",
+    path: "/api/clients",
+    response: z.object({ clients: z.array(clientSchema) }),
+  }),
+
+  createClient: endpoint({
+    method: "POST",
+    path: "/api/clients",
+    body: z.object({
+      name: z.string().trim().min(1).max(100),
+      brandKit: brandKitSchema.optional(),
+      requireApproval: z.boolean().optional(),
+    }),
+    response: z.object({ client: clientSchema }),
+  }),
+
+  updateClient: endpoint({
+    method: "PATCH",
+    path: "/api/clients/:id",
+    params: idParams,
+    body: z.object({
+      name: z.string().trim().min(1).max(100).optional(),
+      brandKit: brandKitSchema.optional(),
+      requireApproval: z.boolean().optional(),
+      /** Archived clients don't count toward the plan and can't get new uploads. */
+      archived: z.boolean().optional(),
+    }),
+    response: z.object({ client: clientSchema }),
+  }),
+
+  /**
+   * Presigned upload for a logo (PNG, JPEG or WebP) or caption font (TTF/OTF).
+   * PUT the file to uploadUrl, then save `key` on the brand kit or white-label settings.
+   */
+  createBrandAssetUpload: endpoint({
+    method: "POST",
+    path: "/api/brand-assets",
+    body: z.object({
+      kind: z.enum(BRAND_ASSET_KINDS),
+      filename: z.string().min(1).max(200),
+      contentType: z.string().min(1).max(100),
+      sizeBytes: z.number().int().positive(),
+    }),
+    response: z.object({ key: z.string(), uploadUrl: z.string() }),
+  }),
+
+  /** The link a client uses to review and approve clips, without signing in. */
+  getClientReviewLink: endpoint({
+    method: "GET",
+    path: "/api/clients/:id/review-link",
+    params: idParams,
+    response: z.object({ url: z.string() }),
+  }),
+
+  /** Makes a new review link; the old one stops working. */
+  resetClientReviewLink: endpoint({
+    method: "POST",
+    path: "/api/clients/:id/review-link",
+    params: idParams,
+    response: z.object({ url: z.string() }),
+  }),
+
+  // --- Approvals ---
+
+  /** Clips waiting on or decided by clients, newest first. */
+  listApprovals: endpoint({
+    method: "GET",
+    path: "/api/approvals",
+    response: z.object({
+      clips: z.array(clipSchema.extend({ videoTitle: z.string(), clientName: z.string().nullable() })),
+    }),
+  }),
+
+  /** Sends clips to their client for review (status pending). */
+  requestApproval: endpoint({
+    method: "POST",
+    path: "/api/approvals/request",
+    body: z.object({ clipIds: z.array(z.string()).min(1).max(200) }),
+    response: z.object({ clips: z.array(clipSchema) }),
+  }),
+
+  /** Owners and admins: record a decision on the client's behalf (e.g. they approved by email). */
+  setClipApproval: endpoint({
+    method: "POST",
+    path: "/api/clips/:id/approval",
+    params: idParams,
+    body: z.object({
+      decision: z.enum(["approve", "request_changes", "reset"]),
+      note: z.string().max(2000).optional(),
+    }),
+    response: z.object({ clip: clipSchema }),
+  }),
+
+  /** Public, by review link: the client's clips to review. */
+  getReview: endpoint({
+    method: "GET",
+    path: "/api/public/review/:token",
+    params: z.object({ token: z.string() }),
+    response: z.object({
+      clientName: z.string(),
+      agencyName: z.string(),
+      branding: brandingSchema.nullable(),
+      clips: z.array(reviewClipSchema),
+    }),
+  }),
+
+  /** Public, by review link: approve a clip or ask for changes. */
+  submitReview: endpoint({
+    method: "POST",
+    path: "/api/public/review/:token",
+    params: z.object({ token: z.string() }),
+    body: z.object({
+      clipId: z.string(),
+      decision: z.enum(["approve", "request_changes"]),
+      note: z.string().max(2000).optional(),
+      reviewerName: z.string().trim().min(1).max(100),
+    }),
+    response: z.object({ clip: reviewClipSchema }),
+  }),
+
+  // --- White-label (agency plan) ---
+
+  getWhiteLabel: endpoint({
+    method: "GET",
+    path: "/api/white-label",
+    response: whiteLabelSchema,
+  }),
+
+  updateWhiteLabel: endpoint({
+    method: "PATCH",
+    path: "/api/white-label",
+    body: z.object({
+      brandName: z.string().trim().max(100).nullable().optional(),
+      logoKey: z.string().nullable().optional(),
+      accentColor: z
+        .string()
+        .regex(/^#[0-9a-fA-F]{6}$/, "Use a hex colour like #6D5BFF")
+        .nullable()
+        .optional(),
+      hidePoweredBy: z.boolean().optional(),
+      /** e.g. clips.youragency.com. Null removes it. */
+      customDomain: z
+        .string()
+        .trim()
+        .toLowerCase()
+        .regex(/^(?=.{4,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/, "Enter a domain like clips.youragency.com")
+        .nullable()
+        .optional(),
+    }),
+    response: whiteLabelSchema,
+  }),
+
+  /** Checks the DNS records for the custom domain and marks it verified. */
+  verifyCustomDomain: endpoint({
+    method: "POST",
+    path: "/api/white-label/verify-domain",
+    response: whiteLabelSchema.extend({ problems: z.array(z.string()) }),
+  }),
+
+  /** Public: branding for a custom domain, so sign-in pages can show the agency's look. */
+  getPublicBranding: endpoint({
+    method: "GET",
+    path: "/api/public/branding/:host",
+    params: z.object({ host: z.string() }),
+    response: z.object({ branding: brandingSchema.nullable() }),
+  }),
+
   // --- Videos ---
 
   /**
@@ -183,6 +568,8 @@ export const contract = {
       contentType: z.string().regex(/^video\//, "Must be a video file"),
       sizeBytes: z.number().int().positive(),
       title: z.string().min(1).max(200).optional(),
+      /** Upload for this agency client; their brand kit is applied to the clips. */
+      clientId: z.string().optional(),
     }),
     response: z.object({ video: videoSchema, uploadUrl: z.string() }),
   }),
@@ -273,8 +660,21 @@ export const contract = {
   connectSocialAccount: endpoint({
     method: "POST",
     path: "/api/social-accounts/connect",
-    body: z.object({ platform: z.enum(PLATFORMS) }),
+    body: z.object({
+      platform: z.enum(PLATFORMS),
+      /** Connect the account for this agency client. */
+      clientId: z.string().optional(),
+    }),
     response: z.object({ authorizeUrl: z.string() }),
+  }),
+
+  /** Move a connected account to a client (or back to the workspace with null). */
+  updateSocialAccount: endpoint({
+    method: "PATCH",
+    path: "/api/social-accounts/:id",
+    params: idParams,
+    body: z.object({ clientId: z.string().nullable() }),
+    response: z.object({ account: socialAccountSchema }),
   }),
 
   disconnectSocialAccount: endpoint({
@@ -362,4 +762,12 @@ export type ScheduledPost = z.infer<typeof scheduledPostSchema>;
 export type TikTokPostOptions = z.infer<typeof tiktokPostOptionsSchema>;
 export type TikTokCreatorInfo = z.infer<typeof tiktokCreatorInfoSchema>;
 export type User = z.infer<typeof userSchema>;
+export type Branding = z.infer<typeof brandingSchema>;
+export type BrandKit = z.infer<typeof brandKitSchema>;
+export type ClientBrand = z.infer<typeof clientSchema>;
+export type Member = z.infer<typeof memberSchema>;
+export type Invite = z.infer<typeof inviteSchema>;
+export type Usage = z.infer<typeof usageSchema>;
+export type WhiteLabel = z.infer<typeof whiteLabelSchema>;
+export type ReviewClip = z.infer<typeof reviewClipSchema>;
 export type Workspace = z.infer<typeof workspaceSchema>;

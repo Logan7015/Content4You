@@ -55,7 +55,8 @@ Customers need an Instagram **professional account** (Business or Creator, free 
 ## Stripe billing
 
 1. Create a [Stripe](https://dashboard.stripe.com) account. Use **test mode** first.
-2. **Product catalogue**: create three products (Starter, Pro, Agency) each with a recurring monthly price. Copy each price id (`price_...`) into `STRIPE_PRICE_STARTER`, `STRIPE_PRICE_PRO`, `STRIPE_PRICE_AGENCY`.
+2. **Product catalogue**: create three products (Starter, Pro, Agency) each with a recurring monthly price. Copy each price id (`price_...`) into `STRIPE_PRICE_STARTER`, `STRIPE_PRICE_PRO`, `STRIPE_PRICE_AGENCY`. The amounts must match `PLAN_PRICES` in `packages/shared/src/plans.ts` (shown on the pricing page; currently $29 / $79 / $499, placeholders until pricing is decided).
+   For the Agency plan also create an **"Extra client"** recurring monthly price (currently $40, per unit) and put its id in `STRIPE_PRICE_AGENCY_EXTRA_CLIENT`. The app keeps that line item's quantity equal to the number of active clients above the 10 included, so Stripe prorates when agencies add or archive clients.
 3. **Developers > API keys**: copy the secret key into `STRIPE_SECRET_KEY`.
 4. **Developers > Webhooks > Add endpoint**: URL `https://<your-domain>/api/billing/webhook`, events:
    `checkout.session.completed`, `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`, `customer.subscription.paused`, `customer.subscription.resumed`.
@@ -81,8 +82,15 @@ Customers need an Instagram **professional account** (Business or Creator, free 
 - Pricing page calling `api.createCheckoutSession({ body: { plan } })`, and a "Manage billing" button calling `api.createBillingPortalSession()`. Handle `?billing=success|cancelled` on `/settings`.
 - TikTok controls required by TikTok's audit: when the posting screen opens for a TikTok account, call `api.getTikTokCreatorInfo({ params: { id } })`. Show the creator's nickname/username, a privacy picker with only `privacyLevelOptions` (no preselected value), comment/duet/stitch toggles (disabled when `commentDisabled` etc. are true), and the commercial content disclosure (`isYourBrand`, `isBrandedContent`; branded content cannot be "only me"). Send the choices as `schedulePost({ body: { ..., tiktok: { privacyLevel, allowComments, allowDuet, allowStitch, isYourBrand, isBrandedContent } } })`. Without `tiktok`, the worker posts with the most open allowed level and all interactions on, which TikTok's audit will not accept.
 
+## Agency features
+
+- **Plan limits** (`PLAN_LIMITS` in `packages/shared/src/plans.ts`): upload minutes per billing period, number of clients, team seats, approvals and white-label. Hitting a limit returns HTTP 402 with code `plan_limit`; the web app shows an upgrade prompt.
+- **Client approval**: when a client has "require approval" on, scheduling a clip that isn't approved stores the post as `awaiting_approval` instead of queueing it. Approving the clip (in the app or on the client's review link) queues its held posts. The publish worker double-checks this.
+- **Review and invite links** are HMAC-signed with `BETTER_AUTH_SECRET`; changing that secret invalidates every link.
+- **Custom domains** (Agency plan): the agency adds a TXT record `_content4you.<domain>` with the value the app shows (and a CNAME to `CUSTOM_DOMAIN_CNAME_TARGET` if set), then clicks "Check DNS". Verified domains are added to Better Auth's trusted origins. Serving the app on those domains also needs hosting that issues TLS certificates for customer domains (e.g. Vercel domains API, Cloudflare for SaaS custom hostnames); that's a deployment step, not done in code yet.
+
 ## Not done yet
 
-- Plan limits (minutes per month, posts per month) are not enforced anywhere yet; `workspace.plan` is kept up to date for whoever adds them.
+- Posts per month are not limited (only upload minutes).
 - Disconnecting an account deletes its posts history (database cascade).
 - Reschedule / edit a post is not in the contract yet.

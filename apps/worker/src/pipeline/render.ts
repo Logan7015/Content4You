@@ -1,8 +1,8 @@
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { eq, schema, type Db } from "@c4y/db";
-import { storageKeys } from "@c4y/shared";
+import { brandKitSchema, storageKeys, type BrandKit } from "@c4y/shared";
 import type { WorkerEnv } from "../env.js";
 import { probe, renderArgs, run, thumbnailArgs, type RenderPlan } from "../ffmpeg.js";
 import type { Storage } from "../storage.js";
@@ -26,6 +26,7 @@ export async function renderClip(deps: Deps, clipId: string) {
     .where(eq(schema.clip.id, clipId));
   if (!row) throw new Error(`Clip ${clipId} not found`);
   const { clip, video } = row;
+  const kit = clip.clientId ? await loadBrandKit(db, clip.clientId) : null;
 
   await db.update(schema.clip).set({ status: "rendering", error: null }).where(eq(schema.clip.id, clipId));
   const dir = await mkdtemp(join(tmpdir(), "c4y-render-"));
@@ -46,6 +47,17 @@ export async function renderClip(deps: Deps, clipId: string) {
           : { mode: reframe?.mode ?? "center" };
     }
 
+    const wantsLogo = kit?.logoKey && (clip.kind === "short" ? kit.watermarkShorts : kit.watermarkLong);
+    if (kit && wantsLogo) {
+      try {
+        const path = join(dir, `logo-${basename(kit.logoKey!)}`);
+        await download(await storage.readUrl(kit.logoKey!), path);
+        plan.logo = { path, position: kit.logoPosition, scale: kit.logoScale, opacity: kit.logoOpacity };
+      } catch (e) {
+        log(`clip ${clipId}: logo watermark skipped: ${(e as Error).message}`);
+      }
+    }
+
     if (clip.captionsEnabled) {
       const words = await captionWords(db, video.id, ranges);
       const ass = buildAss({
@@ -58,6 +70,16 @@ export async function renderClip(deps: Deps, clipId: string) {
       if (ass) {
         plan.assPath = join(dir, "captions.ass");
         await writeFile(plan.assPath, ass, "utf8");
+        if (kit?.fontKey) {
+          try {
+            plan.fontsDir = join(dir, "fonts");
+            await mkdir(plan.fontsDir);
+            await download(await storage.readUrl(kit.fontKey), join(plan.fontsDir, basename(kit.fontKey)));
+          } catch (e) {
+            plan.fontsDir = undefined;
+            log(`clip ${clipId}: brand font skipped: ${(e as Error).message}`);
+          }
+        }
       }
     }
 
@@ -127,4 +149,18 @@ async function captionWords(db: Db, videoId: string, ranges: Range[]): Promise<T
   if (!t) return [];
   const words = t.segments.flatMap((s) => s.words ?? []);
   return mapWordsToOutput(words, ranges);
+}
+
+/** The client's brand kit with defaults filled in, or null if the client is gone. */
+export async function loadBrandKit(db: Db, clientId: string): Promise<BrandKit | null> {
+  const [c] = await db.select({ brandKit: schema.client.brandKit }).from(schema.client).where(eq(schema.client.id, clientId));
+  if (!c) return null;
+  const parsed = brandKitSchema.safeParse(c.brandKit ?? {});
+  return parsed.success ? parsed.data : null;
+}
+
+async function download(url: string, path: string) {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`download failed: ${res.status}`);
+  await writeFile(path, Buffer.from(await res.arrayBuffer()));
 }

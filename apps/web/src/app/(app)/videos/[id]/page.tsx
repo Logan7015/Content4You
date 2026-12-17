@@ -5,7 +5,8 @@ import { use, useCallback, useEffect, useState } from "react";
 import type { Clip, ResponseOf, TranscriptSegment } from "@c4y/shared";
 import { api } from "@/lib/api";
 import { errorMessage } from "@/lib/errors";
-import { VIDEO_STATUS_LABEL, formatDuration, formatRelative, isProcessing } from "@/lib/format";
+import { APPROVAL_LABEL, APPROVAL_TONE, VIDEO_STATUS_LABEL, formatDuration, formatRelative, isProcessing } from "@/lib/format";
+import { useClients } from "@/components/app/AppShell";
 import { usePolling } from "@/lib/usePolling";
 import { ClipEditor } from "@/components/app/ClipEditor";
 import { PipelineProgress, statusTone } from "@/components/app/PipelineProgress";
@@ -25,6 +26,8 @@ export default function VideoPage({ params }: { params: Promise<{ id: string }> 
   const [editing, setEditing] = useState<Clip | null>(null);
   const [scheduling, setScheduling] = useState<Clip | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [requesting, setRequesting] = useState(false);
+  const { byId } = useClients();
 
   const load = useCallback(async () => {
     try {
@@ -78,6 +81,24 @@ export default function VideoPage({ params }: { params: Promise<{ id: string }> 
     );
 
   const { video, clips } = data;
+  const client = byId(video.clientId);
+  const toSend = clips.filter((c) => c.status === "ready" && (c.approvalStatus ?? "not_requested") === "not_requested");
+
+  async function sendForApproval(ids: string[]) {
+    setRequesting(true);
+    try {
+      const { clips: updated } = await api.requestApproval({ body: { clipIds: ids } });
+      const byClip = new Map(updated.map((c) => [c.id, c]));
+      setData((d) => d && { ...d, clips: d.clips.map((c) => byClip.get(c.id) ?? c) });
+      const { url } = await api.getClientReviewLink({ params: { id: video.clientId! } });
+      await navigator.clipboard.writeText(url).catch(() => undefined);
+      setNotice(`Sent ${ids.length} clip${ids.length === 1 ? "" : "s"} for approval. The review link for ${client?.name ?? "the client"} is copied: ${url}`);
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setRequesting(false);
+    }
+  }
   const longs = clips.filter((c) => c.kind === "long");
   const shorts = clips.filter((c) => c.kind === "short");
 
@@ -94,11 +115,19 @@ export default function VideoPage({ params }: { params: Promise<{ id: string }> 
             <span>Uploaded {formatRelative(video.createdAt)}</span>
             {video.durationSec != null && <span>· {formatDuration(video.durationSec)} long</span>}
             {clips.length > 0 && <span>· {clips.length} clips</span>}
+            {client && <Badge tone="brand">{client.name}</Badge>}
           </p>
         </div>
-        <Button variant="ghost" size="sm" onClick={deleteVideo} loading={deleting}>
-          <IconTrash className="size-4" /> Delete
-        </Button>
+        <div className="flex items-center gap-2">
+          {client && toSend.length > 0 && (
+            <Button size="sm" onClick={() => sendForApproval(toSend.map((c) => c.id))} loading={requesting}>
+              Send {toSend.length} clip{toSend.length === 1 ? "" : "s"} for approval
+            </Button>
+          )}
+          <Button variant="ghost" size="sm" onClick={deleteVideo} loading={deleting}>
+            <IconTrash className="size-4" /> Delete
+          </Button>
+        </div>
       </div>
 
       {error && <Alert onDismiss={() => setError(null)}>{error}</Alert>}
@@ -259,6 +288,18 @@ function ClipCard({
       </button>
       <div className="flex flex-1 flex-col gap-3 p-3">
         <p className="line-clamp-2 text-sm font-medium leading-snug">{clip.title}</p>
+        {clip.clientId && clip.approvalStatus && clip.approvalStatus !== "not_requested" && (
+          <div className="flex flex-col gap-1">
+            <Badge tone={APPROVAL_TONE[clip.approvalStatus]} className="self-start">
+              {APPROVAL_LABEL[clip.approvalStatus]}
+            </Badge>
+            {clip.approvalStatus === "changes_requested" && clip.approvalNote && (
+              <p className="line-clamp-3 text-xs text-red-300" title={clip.approvalNote}>
+                {clip.approvalBy ? `${clip.approvalBy}: ` : ""}“{clip.approvalNote}”
+              </p>
+            )}
+          </div>
+        )}
         <div className="mt-auto flex items-center gap-1">
           <Button size="sm" variant="secondary" onClick={() => onEdit(clip)} className="flex-1" title="Trim and edit captions">
             <IconScissors className="size-4" />

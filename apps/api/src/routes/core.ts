@@ -2,6 +2,7 @@ import type { FastifyInstance } from "fastify";
 import { eq, schema } from "@c4y/db";
 import type { AppContext } from "../context.js";
 import { requireUser } from "../context.js";
+import { toBranding } from "../branding.js";
 import { notFound, route } from "../lib/http.js";
 
 export function coreRoutes(app: FastifyInstance, ctx: AppContext) {
@@ -23,6 +24,7 @@ export function coreRoutes(app: FastifyInstance, ctx: AppContext) {
         role,
         plan: ws.ws.plan,
         subscriptionStatus: ws.sub?.status ?? null,
+        branding: await toBranding(ws.ws, ctx.storage),
       },
     };
   });

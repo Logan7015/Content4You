@@ -7,7 +7,7 @@
  */
 import { UnrecoverableError, type Job } from "bullmq";
 import { eq, schema, type Db } from "@c4y/db";
-import type { PublishPostJob } from "@c4y/shared";
+import { PLAN_LIMITS, type PublishPostJob } from "@c4y/shared";
 import type { WorkerEnv } from "../env.js";
 import type { Storage } from "../storage.js";
 import { PublishError } from "./http.js";
@@ -53,6 +53,20 @@ export async function publishPost(deps: PublishDeps, job: Pick<Job<PublishPostJo
 
   const setPost = (values: Partial<typeof schema.scheduledPost.$inferInsert>) =>
     db.update(schema.scheduledPost).set(values).where(eq(schema.scheduledPost.id, postId));
+
+  // Safety net: the API only queues approved clips, but the clip may have been edited
+  // (sending it back to the client) after this job was queued. Approving it re-queues the post.
+  if (clip.clientId && clip.approvalStatus !== "approved") {
+    const [c] = await db
+      .select({ requireApproval: schema.client.requireApproval, plan: schema.workspace.plan })
+      .from(schema.client)
+      .innerJoin(schema.workspace, eq(schema.workspace.id, schema.client.workspaceId))
+      .where(eq(schema.client.id, clip.clientId));
+    if (c?.requireApproval && PLAN_LIMITS[c.plan].approvals) {
+      await setPost({ status: "awaiting_approval" });
+      return log(`post ${postId} held: clip ${clip.id} is waiting for client approval`);
+    }
+  }
 
   await setPost({ status: "publishing", attempts: post.attempts + 1, error: null });
   try {

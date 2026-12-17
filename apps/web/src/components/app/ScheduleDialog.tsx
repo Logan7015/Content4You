@@ -7,6 +7,7 @@ import { errorMessage } from "@/lib/errors";
 import { PLATFORM_META, platformsForKind } from "@/lib/platforms";
 import { nextSlot, suggestedTimes, toLocalInputValue } from "@/lib/schedule";
 import { EMPTY_TIKTOK_DRAFT, tiktokProblem, toTikTokOptions, type TikTokDraft } from "@/lib/tiktok";
+import { useClients, useMe } from "@/components/app/AppShell";
 import { TikTokSettings } from "@/components/app/TikTokSettings";
 import { PlatformIcon } from "@/components/PlatformIcon";
 import { IconCheck } from "@/components/icons";
@@ -17,7 +18,16 @@ export function ScheduleDialog({ clip, onDone, onCancel }: { clip: Clip; onDone:
   const [accounts, setAccounts] = useState<SocialAccount[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [caption, setCaption] = useState(clip.description ?? clip.title);
+  const me = useMe();
+  const { byId } = useClients();
+  const client = byId(clip.clientId);
+  const footer = client?.brandKit.captionFooter?.trim();
+  const [caption, setCaption] = useState(() => {
+    const base = clip.description ?? clip.title;
+    return footer && !base.includes(footer) ? `${base}\n\n${footer}` : base;
+  });
+  // Posts for a client who signs off on clips wait until this one is approved.
+  const heldForApproval = !!client?.requireApproval && clip.approvalStatus !== "approved" && me.workspace.plan !== "free" && me.workspace.plan !== "starter";
   const [mode, setMode] = useState<"later" | "now">("later");
   const [when, setWhen] = useState(toLocalInputValue(nextSlot()));
   const [submitting, setSubmitting] = useState(false);
@@ -31,7 +41,8 @@ export function ScheduleDialog({ clip, onDone, onCancel }: { clip: Clip; onDone:
     api
       .listSocialAccounts()
       .then(({ accounts }) => {
-        const usable = accounts.filter((a) => allowed.includes(a.platform));
+        // A client's clips go to that client's accounts; our own clips to accounts with no client.
+        const usable = accounts.filter((a) => allowed.includes(a.platform) && (a.clientId ?? null) === (clip.clientId ?? null));
         setAccounts(usable);
         setSelected(new Set(usable.map((a) => a.id)));
       })
@@ -100,13 +111,13 @@ export function ScheduleDialog({ clip, onDone, onCancel }: { clip: Clip; onDone:
           ))}
         </div>
         <div>
-          <p className="font-medium">Connect an account to post</p>
+          <p className="font-medium">{client ? `Connect ${client.name}'s accounts to post` : "Connect an account to post"}</p>
           <p className="mt-1 text-sm text-zinc-400">
             {clip.kind === "long" ? "Long edits post to YouTube." : "Shorts post to TikTok, Instagram Reels and YouTube Shorts."} Connect
             one in Settings, then come back.
           </p>
         </div>
-        <Link href="/settings#accounts" className="text-sm font-medium text-brand-300 hover:underline">
+        <Link href={client ? "/clients" : "/settings#accounts"} className="text-sm font-medium text-brand-300 hover:underline">
           Go to connected accounts →
         </Link>
       </div>
@@ -207,6 +218,13 @@ export function ScheduleDialog({ clip, onDone, onCancel }: { clip: Clip; onDone:
           </>
         )}
       </div>
+
+      {heldForApproval && (
+        <Alert tone="info">
+          {client!.name} approves clips before they post. This will be queued and go out once they approve it
+          {clip.approvalStatus === "not_requested" ? " (send it for approval from the video page)" : ""}.
+        </Alert>
+      )}
 
       {error && <Alert><span className="whitespace-pre-line">{error}</span></Alert>}
 

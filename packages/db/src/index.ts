@@ -4,7 +4,7 @@ import * as schema from "./schema";
 
 export * from "./schema";
 export { schema };
-export { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
+export { and, asc, count, desc, eq, gte, inArray, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
 
 export function createDb(url: string) {
   const client = postgres(url, { max: 10 });

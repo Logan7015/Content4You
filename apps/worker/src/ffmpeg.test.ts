@@ -1,9 +1,9 @@
 import { execFileSync } from "node:child_process";
-import { mkdtemp, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { probe, renderArgs, run } from "./ffmpeg.js";
+import { logoOverlayPosition, probe, renderArgs, run } from "./ffmpeg.js";
 import { buildAss } from "./pipeline/captions.js";
 import { contactSheetArgs, cropCenterExpr } from "./pipeline/reframe.js";
 import { mapWordsToOutput } from "./pipeline/timeline.js";
@@ -70,9 +70,46 @@ describe.skipIf(!hasFfmpeg)("ffmpeg render (integration)", () => {
     expect(m.durationSec).toBeCloseTo(4.5, 0);
   }, 60_000);
 
+  it("burns in a client logo watermark under the captions", async () => {
+    const logo = join(dir, "logo.png");
+    await run("ffmpeg", ["-y", "-f", "lavfi", "-i", "color=c=red@0.5:size=400x200,format=rgba", "-frames:v", "1", logo]);
+    const fontsDir = join(dir, "fonts");
+    await mkdir(fontsDir, { recursive: true });
+    for (const kind of ["short", "long"] as const) {
+      const out = join(dir, `logo-${kind}.mp4`);
+      const ass = join(dir, `logo-${kind}.ass`);
+      const ranges = [{ startSec: 0, endSec: 4 }];
+      const [w, h] = kind === "short" ? [1080, 1920] : [1920, 1080];
+      await writeFile(ass, buildAss({ words: mapWordsToOutput(words, ranges), width: w, height: h, kind, style: null })!);
+      await run(
+        "ffmpeg",
+        renderArgs({
+          input: src,
+          output: out,
+          kind,
+          ranges,
+          hasAudio: true,
+          assPath: ass,
+          fontsDir,
+          logo: { path: logo, position: kind === "short" ? "top-right" : "bottom-left", scale: 0.14, opacity: 0.8 },
+        }),
+      );
+      const m = await probe("ffprobe", out);
+      expect([m.width, m.height, m.hasAudio]).toEqual([w, h, true]);
+      expect(m.durationSec).toBeCloseTo(4, 0);
+    }
+  }, 90_000);
+
   it("builds the contact sheet used for speaker tracking", async () => {
     const out = join(dir, "grid.jpg");
     await run("ffmpeg", contactSheetArgs({ input: src, output: out, startSec: 0, endSec: 10, interval: 1, rows: 2 }));
     expect((await stat(out)).size).toBeGreaterThan(1000);
   }, 60_000);
+});
+
+describe("logoOverlayPosition", () => {
+  it("keeps short watermarks above the app UI at the bottom", () => {
+    expect(logoOverlayPosition("short", "bottom-right")).toEqual({ x: "W-w-43", y: "H-h-384" });
+    expect(logoOverlayPosition("long", "top-left")).toEqual({ x: "77", y: "43" });
+  });
 });

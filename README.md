@@ -90,3 +90,4 @@ Open http://localhost:3000, sign up, upload a video. Storage console: http://loc
 | Burned-in captions, speaker-tracked reframe | Working |
 | YouTube / TikTok / Instagram posting | Built (OAuth connect, scheduling, publish worker). Needs developer apps and platform reviews: [docs/integrations-setup.md](docs/integrations-setup.md) |
 | Stripe billing | Built (Checkout, Billing Portal, webhook). Needs Stripe products and webhook: same doc |
+| Agency features (clients + brand kits, team seats and roles, client approval links, white-label + custom domain, bulk upload, plan limits) | Built. Custom domains need TLS hosting set up at deploy time |

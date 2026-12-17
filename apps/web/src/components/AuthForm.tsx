@@ -1,9 +1,9 @@
 "use client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { signIn, signUp } from "@/lib/auth-client";
-import { Logo } from "@/components/Logo";
+import { BrandedLogo } from "@/components/BrandedLogo";
 import { IconCheck } from "@/components/icons";
 import { Alert, Button, Field, inputClass } from "@/components/ui";
 
@@ -27,6 +27,10 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  // Keep ?next= and ?email= (e.g. from an invite link) when switching between sign in and sign up.
+  const [search, setSearch] = useState("");
+  useEffect(() => setSearch(window.location.search), []);
+  const prefillEmail = new URLSearchParams(search).get("email") ?? undefined;
 
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -58,7 +62,7 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
       <div className="relative hidden flex-col justify-between overflow-hidden border-r border-ink-800 bg-ink-900 p-10 lg:flex">
         <div className="glow pointer-events-none absolute inset-0" />
         <div className="relative">
-          <Logo />
+          <BrandedLogo />
         </div>
         <div className="relative max-w-md">
           <h2 className="text-3xl font-bold tracking-tight">
@@ -81,7 +85,7 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
       <main className="flex flex-col justify-center px-6 py-12">
         <div className="mx-auto w-full max-w-sm">
           <div className="mb-10 lg:hidden">
-            <Logo />
+            <BrandedLogo />
           </div>
           <h1 className="text-2xl font-semibold tracking-tight">{signup ? "Create your account" : "Welcome back"}</h1>
           <p className="mt-1 text-sm text-zinc-400">
@@ -95,7 +99,16 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
               </Field>
             )}
             <Field label="Email">
-              <input name="email" type="email" autoComplete="email" required className={inputClass} placeholder="you@business.com" />
+              <input
+                name="email"
+                type="email"
+                autoComplete="email"
+                required
+                className={inputClass}
+                placeholder="you@business.com"
+                defaultValue={prefillEmail}
+                key={prefillEmail}
+              />
             </Field>
             <Field label="Password" hint={signup ? "At least 8 characters." : undefined}>
               <div className="relative">
@@ -126,14 +139,14 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
             {signup ? (
               <>
                 Already have an account?{" "}
-                <Link href="/login" className="font-medium text-brand-300 hover:underline">
+                <Link href={`/login${search}`} className="font-medium text-brand-300 hover:underline">
                   Sign in
                 </Link>
               </>
             ) : (
               <>
                 New here?{" "}
-                <Link href="/signup" className="font-medium text-brand-300 hover:underline">
+                <Link href={`/signup${search}`} className="font-medium text-brand-300 hover:underline">
                   Create an account
                 </Link>
               </>

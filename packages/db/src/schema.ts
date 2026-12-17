@@ -21,6 +21,7 @@ import {
   uniqueIndex,
 } from "drizzle-orm/pg-core";
 import {
+  APPROVAL_STATUSES,
   CLIP_KINDS,
   CLIP_STATUSES,
   PLANS,
@@ -29,6 +30,7 @@ import {
   SUBSCRIPTION_STATUSES,
   VIDEO_STATUSES,
   WORKSPACE_ROLES,
+  type BrandKit,
   type CaptionStyle,
   type TikTokPostOptions,
   type TranscriptSegment,
@@ -55,6 +57,7 @@ export const postStatus = pgEnum("post_status", POST_STATUSES);
 export const plan = pgEnum("plan", PLANS);
 export const subscriptionStatus = pgEnum("subscription_status", SUBSCRIPTION_STATUSES);
 export const workspaceRole = pgEnum("workspace_role", WORKSPACE_ROLES);
+export const approvalStatus = pgEnum("approval_status", APPROVAL_STATUSES);
 
 // ---------- Auth (tables required by Better Auth; keep column names) ----------
 
@@ -122,11 +125,60 @@ export const workspace = pgTable("workspace", {
   id: id(),
   name: text("name").notNull(),
   plan: plan("plan").notNull().default("free"),
-  /** Minutes of source video processed in the current billing period. */
+  /** Unused: usage is computed from video durations per billing period (see apps/api/src/limits.ts). */
   minutesUsed: integer("minutes_used").notNull().default(0),
+  // --- White-label (agency plan) ---
+  brandName: text("brand_name"),
+  brandLogoKey: text("brand_logo_key"),
+  brandAccentColor: text("brand_accent_color"),
+  hidePoweredBy: boolean("hide_powered_by").notNull().default(false),
+  /** e.g. clips.agency.com, lowercase. Only served once customDomainVerifiedAt is set. */
+  customDomain: text("custom_domain").unique(),
+  customDomainVerifiedAt: timestamp("custom_domain_verified_at", { withTimezone: true }),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 });
+
+/** Pending invitations to join a workspace. The link token is derived from the id (HMAC), never stored. */
+export const workspaceInvite = pgTable(
+  "workspace_invite",
+  {
+    id: id(),
+    workspaceId: text("workspace_id")
+      .notNull()
+      .references(() => workspace.id, { onDelete: "cascade" }),
+    email: text("email").notNull(),
+    role: workspaceRole("role").notNull().default("member"),
+    invitedById: text("invited_by_id").references(() => user.id, { onDelete: "set null" }),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    acceptedAt: timestamp("accepted_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [index("workspace_invite_workspace_idx").on(t.workspaceId)],
+);
+
+/**
+ * An agency's client (a brand). Videos, clips and social accounts can belong
+ * to one. Still scoped by workspaceId like everything else.
+ */
+export const client = pgTable(
+  "client",
+  {
+    id: id(),
+    workspaceId: text("workspace_id")
+      .notNull()
+      .references(() => workspace.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    brandKit: jsonb("brand_kit").$type<BrandKit>().notNull().default({} as BrandKit),
+    requireApproval: boolean("require_approval").notNull().default(true),
+    /** Bumped to invalidate the client's review link. */
+    reviewLinkVersion: integer("review_link_version").notNull().default(1),
+    archivedAt: timestamp("archived_at", { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index("client_workspace_idx").on(t.workspaceId)],
+);
 
 export const workspaceMember = pgTable(
   "workspace_member",
@@ -171,6 +223,7 @@ export const video = pgTable(
       .notNull()
       .references(() => workspace.id, { onDelete: "cascade" }),
     uploadedById: text("uploaded_by_id").references(() => user.id, { onDelete: "set null" }),
+    clientId: text("client_id").references(() => client.id, { onDelete: "set null" }),
     title: text("title").notNull(),
     status: videoStatus("status").notNull().default("awaiting_upload"),
     sourceKey: text("source_key").notNull(),
@@ -183,7 +236,7 @@ export const video = pgTable(
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
-  (t) => [index("video_workspace_idx").on(t.workspaceId, t.createdAt)],
+  (t) => [index("video_workspace_idx").on(t.workspaceId, t.createdAt), index("video_client_idx").on(t.clientId)],
 );
 
 export const transcript = pgTable("transcript", {
@@ -207,8 +260,14 @@ export const clip = pgTable(
     workspaceId: text("workspace_id")
       .notNull()
       .references(() => workspace.id, { onDelete: "cascade" }),
+    clientId: text("client_id").references(() => client.id, { onDelete: "set null" }),
     kind: clipKind("kind").notNull(),
     status: clipStatus("status").notNull().default("pending"),
+    approvalStatus: approvalStatus("approval_status").notNull().default("not_requested"),
+    approvalNote: text("approval_note"),
+    /** Name the reviewer typed (clients review without an account), or the team member's name. */
+    approvalBy: text("approval_by"),
+    approvalUpdatedAt: timestamp("approval_updated_at", { withTimezone: true }),
     title: text("title").notNull(),
     description: text("description"),
     startSec: doublePrecision("start_sec").notNull(),
@@ -231,7 +290,11 @@ export const clip = pgTable(
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
-  (t) => [index("clip_video_idx").on(t.videoId), index("clip_workspace_idx").on(t.workspaceId)],
+  (t) => [
+    index("clip_video_idx").on(t.videoId),
+    index("clip_workspace_idx").on(t.workspaceId),
+    index("clip_client_approval_idx").on(t.clientId, t.approvalStatus),
+  ],
 );
 
 // ---------- Social posting ----------
@@ -244,6 +307,8 @@ export const socialAccount = pgTable(
       .notNull()
       .references(() => workspace.id, { onDelete: "cascade" }),
     platform: platform("platform").notNull(),
+    /** The agency client this account posts for. Null = the workspace's own account. */
+    clientId: text("client_id").references(() => client.id, { onDelete: "set null" }),
     /** The platform's id for the channel / account. */
     externalId: text("external_id").notNull(),
     displayName: text("display_name").notNull(),

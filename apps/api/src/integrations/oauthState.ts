@@ -10,6 +10,8 @@ export interface OAuthState {
   workspaceId: string;
   userId: string;
   platform: Platform;
+  /** Agency client the account is being connected for. */
+  clientId?: string | null;
   /** Unix ms */
   exp: number;
   nonce: string;
@@ -21,7 +23,7 @@ const sign = (payload: string, secret: string) =>
   createHmac("sha256", `oauth-state:${secret}`).update(payload).digest("base64url");
 
 export function createState(
-  input: Pick<OAuthState, "workspaceId" | "userId" | "platform">,
+  input: Pick<OAuthState, "workspaceId" | "userId" | "platform" | "clientId">,
   secret: string,
   now = Date.now(),
 ): string {

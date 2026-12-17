@@ -17,6 +17,7 @@ const STATUS_TONE: Record<ScheduledPost["status"], Tone> = {
   published: "success",
   failed: "danger",
   cancelled: "neutral",
+  awaiting_approval: "warning",
 };
 
 export default function SchedulePage() {
@@ -39,7 +40,7 @@ export default function SchedulePage() {
   const visible = useMemo(() => (posts ?? []).filter((p) => p.status !== "cancelled"), [posts]);
   const days = useMemo(() => groupByDay(visible, weekStart), [visible, weekStart]);
   const upcoming = useMemo(
-    () => visible.filter((p) => p.status === "scheduled" || p.status === "publishing").sort((a, b) => a.scheduledFor.localeCompare(b.scheduledFor)),
+    () => visible.filter((p) => p.status === "scheduled" || p.status === "publishing" || p.status === "awaiting_approval").sort((a, b) => a.scheduledFor.localeCompare(b.scheduledFor)),
     [visible],
   );
   const past = useMemo(
@@ -196,7 +197,7 @@ function PostList({
                   View post
                 </Link>
               )}
-              {onCancel && p.status === "scheduled" && (
+              {onCancel && (p.status === "scheduled" || p.status === "awaiting_approval") && (
                 <Button size="sm" variant="ghost" onClick={() => onCancel(p)} loading={cancelling === p.id}>
                   Cancel
                 </Button>

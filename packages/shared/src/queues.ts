@@ -35,4 +35,8 @@ export const storageKeys = {
     `workspaces/${workspaceId}/videos/${videoId}/clips/${clipId}.mp4`,
   thumbnail: (workspaceId: string, videoId: string, clipId: string) =>
     `workspaces/${workspaceId}/videos/${videoId}/clips/${clipId}.jpg`,
+  /** Logos and fonts for brand kits and white-label. */
+  brandAsset: (workspaceId: string, assetId: string, filename: string) =>
+    `workspaces/${workspaceId}/brand/${assetId}-${filename.replace(/[^\w.\-]/g, "_").slice(-80)}`,
+  brandAssetPrefix: (workspaceId: string) => `workspaces/${workspaceId}/brand/`,
 };
