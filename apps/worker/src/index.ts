@@ -5,6 +5,7 @@ import { QUEUES, type PublishPostJob, type RenderClipJob, type VideoPipelineJob 
 import { loadEnv } from "./env.js";
 import { runVideoPipeline } from "./pipeline/index.js";
 import { renderClip } from "./pipeline/render.js";
+import { publishPost } from "./publish/index.js";
 import { createStorage } from "./storage.js";
 
 const env = loadEnv();
@@ -24,13 +25,11 @@ const workers = [
     (job: Job<RenderClipJob>) => renderClip({ env, db, storage }, job.data.clipId),
     { connection, concurrency: env.WORKER_CONCURRENCY, lockDuration: 5 * 60_000 },
   ),
-  // TODO(integrations): publish the clip to the platform and update scheduled_post.
   new Worker<PublishPostJob>(
     QUEUES.publishPost,
-    async (job: Job<PublishPostJob>) => {
-      throw new Error(`Publishing is not built yet (post ${job.data.postId})`);
-    },
-    { connection, concurrency: 5 },
+    (job: Job<PublishPostJob>) => publishPost({ env, db, storage, log }, job),
+    // Uploads and platform-side processing can take several minutes.
+    { connection, concurrency: env.PUBLISH_CONCURRENCY, lockDuration: 10 * 60_000 },
   ),
 ];
 

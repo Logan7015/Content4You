@@ -17,6 +17,15 @@ const schema = z.object({
   FFPROBE_PATH: z.string().default("ffprobe"),
   OPENAI_API_KEY: z.string().optional(),
   ANTHROPIC_API_KEY: z.string().optional(),
+
+  // --- Publishing (integrations). Needed to refresh tokens and upload. ---
+  TOKEN_ENCRYPTION_KEY: z.string().optional(),
+  YOUTUBE_CLIENT_ID: z.string().optional(),
+  YOUTUBE_CLIENT_SECRET: z.string().optional(),
+  TIKTOK_CLIENT_KEY: z.string().optional(),
+  TIKTOK_CLIENT_SECRET: z.string().optional(),
+  INSTAGRAM_GRAPH_VERSION: z.string().default("v24.0"),
+  PUBLISH_CONCURRENCY: z.coerce.number().default(3),
 });
 
 export type WorkerEnv = z.infer<typeof schema>;

@@ -44,6 +44,9 @@ importers:
       ioredis:
         specifier: ^5.0.0
         version: 5.11.1
+      stripe:
+        specifier: ^23.3.0
+        version: 23.3.0(@types/node@24.19.5)
       tsx:
         specifier: ^4.23.16
         version: 4.23.16
@@ -165,6 +168,9 @@ importers:
       typescript:
         specifier: ^5.9.3
         version: 5.9.3
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(@types/node@24.19.5)(vite@8.4.4(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16))
 
   packages/shared:
     dependencies:
@@ -2121,6 +2127,15 @@ packages:
     resolution: {integrity: sha512-ErcwpJBYr8EfX/Br7JauOIGXoRE92w0hVtuS9j92UFgbATxA+WRSIZksSUDzEeItfWB/0QCEprTZT55RSINUHQ==}
     engines: {node: '>=22'}
 
+  stripe@23.3.0:
+    resolution: {integrity: sha512-bRi5Ow6G0/d+S+lOhlLnpMUqg5j0ZmW/64/GO+Y37VuJghaRctpF0ypnUcC9WKlFczzyFOgZImZsEfR6PPXG6w==}
+    engines: {node: '>=20'}
+    peerDependencies:
+      '@types/node': '>=20'
+    peerDependenciesMeta:
+      '@types/node':
+        optional: true
+
   styled-jsx@5.1.6:
     resolution: {integrity: sha512-qSVyDTeMotdvQYoHWLNGwRFJHC+i+ZvdBRYosOFgC+Wg1vx4frN2/RG/NA7SYqqvKNLf39P2LSRA2pu6n0XYZA==}
     engines: {node: '>= 12.0.0'}
@@ -3848,6 +3863,10 @@ snapshots:
   std-env@4.3.0: {}
 
   strip-json-comments@5.1.0: {}
+
+  stripe@23.3.0(@types/node@24.19.5):
+    optionalDependencies:
+      '@types/node': 24.19.5
 
   styled-jsx@5.1.6(react@19.3.1):
     dependencies:
