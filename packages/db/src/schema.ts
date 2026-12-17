@@ -220,6 +220,11 @@ export const clip = pgTable(
     captionStyle: jsonb("caption_style").$type<CaptionStyle>(),
     /** Crop/reframe instructions for 9:16 (e.g. face-tracking keyframes). */
     reframe: jsonb("reframe").$type<Record<string, unknown>>(),
+    /**
+     * Source-time ranges kept in the edit, in order (long-form edits cut out
+     * tangents and dead air). Null means the whole [startSec, endSec] range.
+     */
+    editSegments: jsonb("edit_segments").$type<{ startSec: number; endSec: number }[]>(),
     outputKey: text("output_key"),
     thumbnailKey: text("thumbnail_key"),
     error: text("error"),

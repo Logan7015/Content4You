@@ -1,5 +1,5 @@
 {
-  "id": "0f3b88fd-fb6f-46d0-8efa-6523fb5810bf",
+  "id": "cacdd3da-ac40-4d31-ba1e-c3a42c03408b",
   "prevId": "cc69b699-ba93-4354-8f41-a42c05b903cc",
   "version": "7",
   "dialect": "postgresql",
@@ -219,6 +219,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "edit_segments": {
+          "name": "edit_segments",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
         "output_key": {
           "name": "output_key",
           "type": "text",
@@ -359,12 +365,6 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true
-        },
-        "tiktok_options": {
-          "name": "tiktok_options",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
         },
         "scheduled_for": {
           "name": "scheduled_for",

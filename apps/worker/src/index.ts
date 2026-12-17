@@ -22,7 +22,7 @@ const workers = [
   ),
   new Worker<RenderClipJob>(
     QUEUES.renderClip,
-    (job: Job<RenderClipJob>) => renderClip({ env, db, storage }, job.data.clipId),
+    (job: Job<RenderClipJob>) => renderClip({ env, db, storage, log }, job.data.clipId),
     { connection, concurrency: env.WORKER_CONCURRENCY, lockDuration: 5 * 60_000 },
   ),
   new Worker<PublishPostJob>(
