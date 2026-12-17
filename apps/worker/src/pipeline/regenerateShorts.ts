@@ -1,7 +1,7 @@
 import { and, eq, inArray, schema, type Db } from "@c4y/db";
 import type { WorkerEnv } from "../env.js";
 import type { Storage } from "../storage.js";
-import { renderClip } from "./render.js";
+import { loadBrandKit, renderClip } from "./render.js";
 import { selectClips, type ClipCandidate } from "./selectClips.js";
 import type { Range } from "./timeline.js";
 
@@ -45,14 +45,16 @@ export async function regenerateShorts(deps: Deps, videoId: string, shortClipSec
     const kept = oldShorts.filter((c) => keepIds.has(c.id));
     const fresh = pickNewShorts(candidates, kept);
     // Keep the caption look the user (or their brand kit) set on this video's shorts.
-    const captionStyle = oldShorts.find((c) => c.captionStyle)?.captionStyle ?? null;
+    const captionStyle =
+      oldShorts.find((c) => c.captionStyle)?.captionStyle ??
+      (video.clientId ? ((await loadBrandKit(db, video.clientId))?.captionStyle ?? null) : null);
 
     const toDelete = oldShorts.filter((c) => !keepIds.has(c.id)).map((c) => c.id);
     if (toDelete.length) await db.delete(schema.clip).where(inArray(schema.clip.id, toDelete));
     const inserted = fresh.length
       ? await db
           .insert(schema.clip)
-          .values(fresh.map((c) => ({ ...c, videoId, workspaceId: video.workspaceId, captionsEnabled: true, captionStyle })))
+          .values(fresh.map((c) => ({ ...c, videoId, workspaceId: video.workspaceId, clientId: video.clientId, captionsEnabled: true, captionStyle })))
           .returning({ id: schema.clip.id })
       : [];
 
