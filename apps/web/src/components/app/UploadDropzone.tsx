@@ -6,6 +6,7 @@ import { formatBytes, formatEta } from "@/lib/format";
 import { uploadVideo, type UploadProgress } from "@/lib/upload";
 import { IconCheck, IconUpload } from "@/components/icons";
 import { Button, ProgressBar, cx } from "@/components/ui";
+import { ShortLengthSlider, useShortClipLength } from "./ShortLengthSlider";
 
 const MAX_BYTES = 5 * 1024 ** 3;
 
@@ -21,6 +22,10 @@ interface Item {
 /** Drag-and-drop uploader. Uploads each file straight to storage with live progress. */
 export function UploadDropzone({ onUploaded }: { onUploaded: () => void }) {
   const [items, setItems] = useState<Item[]>([]);
+  const [shortClipSec, setShortClipSec] = useShortClipLength();
+  // Read when each upload finishes, so a change mid-upload still applies.
+  const shortClipSecRef = useRef(shortClipSec);
+  shortClipSecRef.current = shortClipSec;
   const [dragging, setDragging] = useState(false);
   const [rejected, setRejected] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -57,6 +62,9 @@ export function UploadDropzone({ onUploaded }: { onUploaded: () => void }) {
       await uploadVideo(item.file, {
         signal: item.controller.signal,
         onCreated: (id) => (createdId = id),
+        get shortClipSec() {
+          return shortClipSecRef.current;
+        },
         onProgress: (progress) => {
           fileSent = progress.loaded >= progress.total;
           patch(item.key, { progress, state: fileSent ? "finishing" : "uploading" });
@@ -123,6 +131,8 @@ export function UploadDropzone({ onUploaded }: { onUploaded: () => void }) {
           }}
         />
       </div>
+
+      <ShortLengthSlider value={shortClipSec} onChange={setShortClipSec} />
 
       {rejected && <p className="text-sm text-red-400">{rejected}</p>}
 

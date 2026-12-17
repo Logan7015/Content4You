@@ -14,7 +14,7 @@ type Deps = { env: WorkerEnv; db: Db; storage: Storage; log: (msg: string) => vo
  *   probe -> transcribe (Deepgram) -> select clips (Claude) -> render each
  *   clip (cuts, 9:16 speaker reframe, burned-in captions) -> ready
  */
-export async function runVideoPipeline(deps: Deps, videoId: string) {
+export async function runVideoPipeline(deps: Deps, videoId: string, opts: { shortClipSec?: number } = {}) {
   const { env, db, storage, log } = deps;
   const setStatus = (status: VideoStatus, extra: Partial<typeof schema.video.$inferInsert> = {}) =>
     db.update(schema.video).set({ status, ...extra }).where(eq(schema.video.id, videoId));
@@ -42,6 +42,7 @@ export async function runVideoPipeline(deps: Deps, videoId: string) {
 
     await setStatus("selecting_clips");
     const candidates = await selectClips({
+      shortClipSec: opts.shortClipSec,
       env,
       durationSec: meta.durationSec,
       segments: t?.segments ?? null,

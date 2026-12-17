@@ -13,6 +13,8 @@ export const QUEUES = {
 
 export interface VideoPipelineJob {
   videoId: string;
+  /** Target length for short clips in seconds; absent = SHORT_LENGTH.defaultSec. */
+  shortClipSec?: number;
 }
 export interface RenderClipJob {
   clipId: string;
