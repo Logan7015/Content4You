@@ -17,7 +17,7 @@ export function createStripe(env: Env): Stripe | null {
 }
 
 export function priceForPlan(env: Env, plan: PaidPlan): string | undefined {
-  return { starter: env.STRIPE_PRICE_STARTER, pro: env.STRIPE_PRICE_PRO, agency: env.STRIPE_PRICE_AGENCY }[plan];
+  return { starter: env.STRIPE_PRICE_STARTER, pro: env.STRIPE_PRICE_PRO, agency: env.STRIPE_PRICE_AGENCY, agency_pro: env.STRIPE_PRICE_AGENCY_PRO }[plan];
 }
 
 export function planForPrice(env: Env, priceId: string | undefined): PaidPlan | null {
@@ -25,6 +25,7 @@ export function planForPrice(env: Env, priceId: string | undefined): PaidPlan | 
   if (priceId === env.STRIPE_PRICE_STARTER) return "starter";
   if (priceId === env.STRIPE_PRICE_PRO) return "pro";
   if (priceId === env.STRIPE_PRICE_AGENCY) return "agency";
+  if (priceId === env.STRIPE_PRICE_AGENCY_PRO) return "agency_pro";
   return null;
 }
 

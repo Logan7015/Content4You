@@ -18,6 +18,7 @@ const env = {
   STRIPE_PRICE_STARTER: "price_s",
   STRIPE_PRICE_PRO: "price_p",
   STRIPE_PRICE_AGENCY: "price_a",
+  STRIPE_PRICE_AGENCY_PRO: "price_ap",
 } as Env;
 
 describe("OAuth state", () => {
@@ -71,6 +72,7 @@ describe("billing", () => {
   it("maps plans and prices both ways", () => {
     expect(priceForPlan(env, "pro")).toBe("price_p");
     expect(planForPrice(env, "price_a")).toBe("agency");
+    expect(planForPrice(env, "price_ap")).toBe("agency_pro");
     expect(planForPrice(env, "price_unknown")).toBeNull();
   });
 

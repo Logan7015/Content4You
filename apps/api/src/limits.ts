@@ -100,7 +100,7 @@ export function assertCanUpload(usage: Usage) {
 export function assertCanAddClient(usage: Usage) {
   if (usage.maxClients !== null && usage.clients >= usage.maxClients) {
     throw planLimit(
-      `Your plan includes ${usage.maxClients} client${usage.maxClients === 1 ? "" : "s"}. Upgrade to the Agency plan to add more.`,
+      `Your plan includes ${usage.maxClients} client${usage.maxClients === 1 ? "" : "s"}. Upgrade to an Agency plan to add more.`,
     );
   }
 }
@@ -116,7 +116,7 @@ export function assertFeature(usage: Usage, feature: "approvals" | "whiteLabel")
     throw planLimit(
       feature === "approvals"
         ? "Client approvals are on the Pro and Agency plans."
-        : "White-label branding and custom domains are on the Agency plan.",
+        : "White-label branding and custom domains are on the Agency Pro plan.",
     );
   }
 }

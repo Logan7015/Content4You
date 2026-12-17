@@ -17,6 +17,6 @@ describe("plan helpers", () => {
   });
 
   it("only the agency plan has white-label", () => {
-    expect(Object.entries(PLAN_LIMITS).filter(([, l]) => l.whiteLabel).map(([p]) => p)).toEqual(["agency"]);
+    expect(Object.entries(PLAN_LIMITS).filter(([, l]) => l.whiteLabel).map(([p]) => p)).toEqual(["agency_pro"]);
   });
 });

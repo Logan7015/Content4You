@@ -61,8 +61,9 @@ describe("white-label hosts", () => {
   it("only links to a verified custom domain on the agency plan", () => {
     const env = { WEB_URL: "https://app.example.com/" } as Env;
     const verified = new Date();
-    expect(appOrigin(env, { plan: "agency", customDomain: "clips.agency.com", customDomainVerifiedAt: verified })).toBe("https://clips.agency.com");
-    expect(appOrigin(env, { plan: "agency", customDomain: "clips.agency.com", customDomainVerifiedAt: null })).toBe("https://app.example.com");
+    expect(appOrigin(env, { plan: "agency_pro", customDomain: "clips.agency.com", customDomainVerifiedAt: verified })).toBe("https://clips.agency.com");
+    expect(appOrigin(env, { plan: "agency_pro", customDomain: "clips.agency.com", customDomainVerifiedAt: null })).toBe("https://app.example.com");
+    expect(appOrigin(env, { plan: "agency", customDomain: "clips.agency.com", customDomainVerifiedAt: verified })).toBe("https://app.example.com");
     expect(appOrigin(env, { plan: "pro", customDomain: "clips.agency.com", customDomainVerifiedAt: verified })).toBe("https://app.example.com");
   });
 });

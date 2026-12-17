@@ -39,7 +39,7 @@ export type TikTokPrivacyLevel = (typeof TIKTOK_PRIVACY_LEVELS)[number];
 export const POST_STATUSES = ["scheduled", "publishing", "published", "failed", "cancelled", "awaiting_approval"] as const;
 export type PostStatus = (typeof POST_STATUSES)[number];
 
-export const PLANS = ["free", "starter", "pro", "agency"] as const;
+export const PLANS = ["free", "starter", "pro", "agency", "agency_pro"] as const;
 export type Plan = (typeof PLANS)[number];
 
 export const SUBSCRIPTION_STATUSES = [

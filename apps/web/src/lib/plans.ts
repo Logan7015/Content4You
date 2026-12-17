@@ -47,9 +47,22 @@ export const PLAN_DETAILS: {
       `${L.agency.includedClients} clients included, add as many as you need`,
       `${hours(L.agency.minutesPerMonth)}, +${Math.round(L.agency.minutesPerExtraClient / 60)} per extra client`,
       "Brand kits, logo watermarks and client approvals",
-      "White-label: your logo and your own domain",
       `${L.agency.seats} team seats with roles`,
     ],
     highlighted: true,
+  },
+  {
+    plan: "agency_pro",
+    name: "Agency Pro",
+    price: PLAN_PRICES.agency_pro.monthly,
+    priceNote: `+$${PLAN_PRICES.agency_pro.perExtraClient} per client after ${L.agency_pro.includedClients}`,
+    blurb: "For larger agencies selling content under their own brand.",
+    features: [
+      `${L.agency_pro.includedClients} clients included, add as many as you need`,
+      `${hours(L.agency_pro.minutesPerMonth)}, +${Math.round(L.agency_pro.minutesPerExtraClient / 60)} per extra client`,
+      "Everything in Agency",
+      "White-label: your logo and your own domain",
+      `${L.agency_pro.seats} team seats with roles`,
+    ],
   },
 ];

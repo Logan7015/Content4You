@@ -9,7 +9,7 @@
 import type { FastifyInstance, FastifyReply } from "fastify";
 import type Stripe from "stripe";
 import { and, decryptToken, desc, encryptToken, eq, inArray, parseTokenKey, schema } from "@c4y/db";
-import { PLATFORMS, QUEUES, type Platform } from "@c4y/shared";
+import { PLAN_LIMITS, PLATFORMS, QUEUES, type Platform } from "@c4y/shared";
 import { requireUser, type AppContext } from "../context.js";
 import { HttpError, notFound, route } from "../lib/http.js";
 import { clipNeedsApproval } from "../approvals.js";
@@ -312,7 +312,7 @@ export function integrationRoutes(app: FastifyInstance, ctx: AppContext) {
 
     // Agency: clients over the included number are billed per client from day one.
     const lineItems: { price: string; quantity: number }[] = [{ price, quantity: 1 }];
-    if (body.plan === "agency" && env.STRIPE_PRICE_AGENCY_EXTRA_CLIENT) {
+    if (PLAN_LIMITS[body.plan].maxClients === null && env.STRIPE_PRICE_AGENCY_EXTRA_CLIENT) {
       const usage = await getUsage(ctx, workspaceId);
       const extra = Math.max(0, usage.clients - usage.includedClients);
       if (extra > 0) lineItems.push({ price: env.STRIPE_PRICE_AGENCY_EXTRA_CLIENT, quantity: extra });

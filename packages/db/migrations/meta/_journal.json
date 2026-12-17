@@ -29,6 +29,13 @@
       "when": 1797506621964,
       "tag": "0003_agency_features",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797519489955,
+      "tag": "0004_agency_pro_plan",
+      "breakpoints": true
     }
   ]
 }
