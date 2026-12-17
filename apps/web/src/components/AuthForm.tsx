@@ -3,48 +3,144 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { signIn, signUp } from "@/lib/auth-client";
+import { Logo } from "@/components/Logo";
+import { IconCheck } from "@/components/icons";
+import { Alert, Button, Field, inputClass } from "@/components/ui";
+
+const PERKS = [
+  "Upload one long video, get a batch of clips",
+  "Captions and vertical reframing done for you",
+  "Schedule to YouTube, TikTok and Instagram",
+];
+
+/** Where to go after signing in: a safe same-site `next` param, the billing page if a plan was picked, else the dashboard. */
+function destination(mode: "login" | "signup"): string {
+  const q = new URLSearchParams(window.location.search);
+  const next = q.get("next");
+  if (next && next.startsWith("/") && !next.startsWith("//")) return next;
+  if (mode === "signup" && q.get("plan")) return "/settings#billing";
+  return "/dashboard";
+}
 
 export function AuthForm({ mode }: { mode: "login" | "signup" }) {
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
 
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setPending(true);
     setError(null);
     const form = new FormData(e.currentTarget);
-    const email = String(form.get("email"));
+    const email = String(form.get("email")).trim();
     const password = String(form.get("password"));
-    const res =
-      mode === "signup"
-        ? await signUp.email({ email, password, name: String(form.get("name")) })
-        : await signIn.email({ email, password });
-    setPending(false);
-    if (res.error) return setError(res.error.message ?? "Something went wrong");
-    router.push("/dashboard");
+    try {
+      const res =
+        mode === "signup"
+          ? await signUp.email({ email, password, name: String(form.get("name")).trim() })
+          : await signIn.email({ email, password });
+      if (res.error) {
+        setError(res.error.message ?? "Something went wrong. Please try again.");
+        setPending(false);
+        return;
+      }
+      router.push(destination(mode));
+    } catch {
+      setError("We couldn't reach the server. Check your connection and try again.");
+      setPending(false);
+    }
   }
 
-  const input = "w-full rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2";
+  const signup = mode === "signup";
   return (
-    <main className="mx-auto flex min-h-screen max-w-sm flex-col justify-center gap-6 px-6">
-      <h1 className="text-2xl font-semibold">{mode === "signup" ? "Create your account" : "Welcome back"}</h1>
-      <form onSubmit={onSubmit} className="flex flex-col gap-3">
-        {mode === "signup" && <input name="name" placeholder="Business name" required className={input} />}
-        <input name="email" type="email" placeholder="Email" required className={input} />
-        <input name="password" type="password" placeholder="Password" minLength={8} required className={input} />
-        {error && <p className="text-sm text-red-400">{error}</p>}
-        <button disabled={pending} className="rounded-lg bg-white py-2 font-medium text-black disabled:opacity-50">
-          {pending ? "Please wait…" : mode === "signup" ? "Sign up" : "Sign in"}
-        </button>
-      </form>
-      <p className="text-sm text-zinc-400">
-        {mode === "signup" ? (
-          <>Already have an account? <Link href="/login" className="underline">Sign in</Link></>
-        ) : (
-          <>New here? <Link href="/signup" className="underline">Create an account</Link></>
-        )}
-      </p>
-    </main>
+    <div className="grid min-h-screen lg:grid-cols-2">
+      <div className="relative hidden flex-col justify-between overflow-hidden border-r border-ink-800 bg-ink-900 p-10 lg:flex">
+        <div className="glow pointer-events-none absolute inset-0" />
+        <div className="relative">
+          <Logo />
+        </div>
+        <div className="relative max-w-md">
+          <h2 className="text-3xl font-bold tracking-tight">
+            One video in. <span className="text-gradient">A week of content</span> out.
+          </h2>
+          <ul className="mt-8 flex flex-col gap-4">
+            {PERKS.map((p) => (
+              <li key={p} className="flex items-center gap-3 text-zinc-300">
+                <span className="flex size-6 items-center justify-center rounded-full bg-brand-500/20 text-brand-300">
+                  <IconCheck className="size-3.5" />
+                </span>
+                {p}
+              </li>
+            ))}
+          </ul>
+        </div>
+        <p className="relative text-sm text-zinc-500">© {new Date().getFullYear()} Content4You</p>
+      </div>
+
+      <main className="flex flex-col justify-center px-6 py-12">
+        <div className="mx-auto w-full max-w-sm">
+          <div className="mb-10 lg:hidden">
+            <Logo />
+          </div>
+          <h1 className="text-2xl font-semibold tracking-tight">{signup ? "Create your account" : "Welcome back"}</h1>
+          <p className="mt-1 text-sm text-zinc-400">
+            {signup ? "Start free. Your first video is on us." : "Sign in to your workspace."}
+          </p>
+
+          <form onSubmit={onSubmit} className="mt-8 flex flex-col gap-4">
+            {signup && (
+              <Field label="Business name">
+                <input name="name" autoComplete="organization" required className={inputClass} placeholder="Acme Coffee" />
+              </Field>
+            )}
+            <Field label="Email">
+              <input name="email" type="email" autoComplete="email" required className={inputClass} placeholder="you@business.com" />
+            </Field>
+            <Field label="Password" hint={signup ? "At least 8 characters." : undefined}>
+              <div className="relative">
+                <input
+                  name="password"
+                  type={showPassword ? "text" : "password"}
+                  autoComplete={signup ? "new-password" : "current-password"}
+                  minLength={8}
+                  required
+                  className={`${inputClass} pr-16`}
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((s) => !s)}
+                  className="absolute inset-y-0 right-0 px-3 text-xs text-zinc-400 hover:text-zinc-200"
+                >
+                  {showPassword ? "Hide" : "Show"}
+                </button>
+              </div>
+            </Field>
+            {error && <Alert>{error}</Alert>}
+            <Button type="submit" size="lg" loading={pending} className="mt-2">
+              {signup ? "Create account" : "Sign in"}
+            </Button>
+          </form>
+
+          <p className="mt-6 text-center text-sm text-zinc-400">
+            {signup ? (
+              <>
+                Already have an account?{" "}
+                <Link href="/login" className="font-medium text-brand-300 hover:underline">
+                  Sign in
+                </Link>
+              </>
+            ) : (
+              <>
+                New here?{" "}
+                <Link href="/signup" className="font-medium text-brand-300 hover:underline">
+                  Create an account
+                </Link>
+              </>
+            )}
+          </p>
+        </div>
+      </main>
+    </div>
   );
 }

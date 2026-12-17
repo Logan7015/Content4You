@@ -23,6 +23,15 @@ export type ClipStatus = (typeof CLIP_STATUSES)[number];
 export const PLATFORMS = ["youtube", "tiktok", "instagram"] as const;
 export type Platform = (typeof PLATFORMS)[number];
 
+/** Who can see a TikTok post. The creator's account decides which of these are allowed (see getTikTokCreatorInfo). */
+export const TIKTOK_PRIVACY_LEVELS = [
+  "PUBLIC_TO_EVERYONE",
+  "MUTUAL_FOLLOW_FRIENDS",
+  "FOLLOWER_OF_CREATOR",
+  "SELF_ONLY",
+] as const;
+export type TikTokPrivacyLevel = (typeof TIKTOK_PRIVACY_LEVELS)[number];
+
 export const POST_STATUSES = ["scheduled", "publishing", "published", "failed", "cancelled"] as const;
 export type PostStatus = (typeof POST_STATUSES)[number];
 

@@ -1,0 +1,1 @@
+ALTER TABLE "scheduled_post" ADD COLUMN "tiktok_options" jsonb;

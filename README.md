@@ -88,5 +88,5 @@ Open http://localhost:3000, sign up, upload a video. Storage console: http://loc
 | Transcription (Deepgram) | Working, needs `DEEPGRAM_API_KEY` |
 | AI clip selection, long-form edits (Claude) | Working, needs `ANTHROPIC_API_KEY` |
 | Burned-in captions, speaker-tracked reframe | Working |
-| YouTube / TikTok / Instagram posting | Endpoints return 501, `apps/api/src/routes/integrations.ts` |
-| Stripe billing | Endpoints return 501, same file |
+| YouTube / TikTok / Instagram posting | Built (OAuth connect, scheduling, publish worker). Needs developer apps and platform reviews: [docs/integrations-setup.md](docs/integrations-setup.md) |
+| Stripe billing | Built (Checkout, Billing Portal, webhook). Needs Stripe products and webhook: same doc |

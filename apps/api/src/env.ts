@@ -19,6 +19,26 @@ const schema = z.object({
     .string()
     .optional()
     .transform((v) => v === "true"),
+
+  // --- Integrations (all optional: each feature returns 503 until its keys are set) ---
+  /** 32 random bytes, base64. Encrypts social OAuth tokens at rest. */
+  TOKEN_ENCRYPTION_KEY: z.string().optional(),
+  /** Public origin the platforms redirect back to. Defaults to WEB_URL (which proxies /api/*). Must be https for TikTok and Instagram. */
+  OAUTH_REDIRECT_BASE_URL: z.preprocess((v) => (v === "" ? undefined : v), z.string().url().optional()),
+  YOUTUBE_CLIENT_ID: z.string().optional(),
+  YOUTUBE_CLIENT_SECRET: z.string().optional(),
+  TIKTOK_CLIENT_KEY: z.string().optional(),
+  TIKTOK_CLIENT_SECRET: z.string().optional(),
+  INSTAGRAM_APP_ID: z.string().optional(),
+  INSTAGRAM_APP_SECRET: z.string().optional(),
+  INSTAGRAM_GRAPH_VERSION: z.string().default("v24.0"),
+  STRIPE_SECRET_KEY: z.string().optional(),
+  STRIPE_WEBHOOK_SECRET: z.string().optional(),
+  STRIPE_PRICE_STARTER: z.string().optional(),
+  STRIPE_PRICE_PRO: z.string().optional(),
+  STRIPE_PRICE_AGENCY: z.string().optional(),
+  /** Free trial length for new subscriptions; 0 disables trials. */
+  STRIPE_TRIAL_DAYS: z.coerce.number().int().nonnegative().default(0),
 });
 
 export type Env = z.infer<typeof schema>;

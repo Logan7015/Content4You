@@ -1,0 +1,61 @@
+/** Small inline icon set (Heroicons-style outlines) so the app has no icon dependency. */
+type P = { className?: string };
+const base = (className?: string) => ({
+  viewBox: "0 0 24 24",
+  fill: "none",
+  stroke: "currentColor",
+  strokeWidth: 1.75,
+  strokeLinecap: "round" as const,
+  strokeLinejoin: "round" as const,
+  className: className ?? "size-5",
+  "aria-hidden": true,
+});
+
+export const IconVideo = ({ className }: P) => (
+  <svg {...base(className)}><rect x="3" y="6" width="13" height="12" rx="2" /><path d="m16 10 5-3v10l-5-3" /></svg>
+);
+export const IconCalendar = ({ className }: P) => (
+  <svg {...base(className)}><rect x="3.5" y="5" width="17" height="15" rx="2" /><path d="M3.5 10h17M8 3v4M16 3v4" /></svg>
+);
+export const IconSettings = ({ className }: P) => (
+  <svg {...base(className)}><path d="M4 7h10M18 7h2M4 17h4M12 17h8" /><circle cx="16" cy="7" r="2" /><circle cx="10" cy="17" r="2" /></svg>
+);
+export const IconUpload = ({ className }: P) => (
+  <svg {...base(className)}><path d="M12 16V4m0 0-4.5 4.5M12 4l4.5 4.5" /><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3" /></svg>
+);
+export const IconScissors = ({ className }: P) => (
+  <svg {...base(className)}><circle cx="6" cy="6" r="3" /><circle cx="6" cy="18" r="3" /><path d="M20 4 8.1 15.9M14.5 14.5 20 20M8.1 8.1 12 12" /></svg>
+);
+export const IconCaptions = ({ className }: P) => (
+  <svg {...base(className)}><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M7 15h4M13 15h4M7 11h10" /></svg>
+);
+export const IconSend = ({ className }: P) => (
+  <svg {...base(className)}><path d="M5 12 3 4l18 8-18 8 2-8Zm0 0h7" /></svg>
+);
+export const IconDownload = ({ className }: P) => (
+  <svg {...base(className)}><path d="M12 4v12m0 0-4.5-4.5M12 16l4.5-4.5" /><path d="M4 18v1a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-1" /></svg>
+);
+export const IconSparkles = ({ className }: P) => (
+  <svg {...base(className)}><path d="M12 3v3M12 18v3M3 12h3M18 12h3M6 6l2 2M16 16l2 2M6 18l2-2M16 8l2-2" /></svg>
+);
+export const IconCheck = ({ className }: P) => (
+  <svg {...base(className)}><path d="m5 12.5 4.5 4.5L19 7.5" /></svg>
+);
+export const IconPlay = ({ className }: P) => (
+  <svg {...base(className)}><path d="M7 5v14l11-7L7 5Z" fill="currentColor" /></svg>
+);
+export const IconPause = ({ className }: P) => (
+  <svg {...base(className)}><path d="M8 5v14M16 5v14" strokeWidth={3} /></svg>
+);
+export const IconTrash = ({ className }: P) => (
+  <svg {...base(className)}><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3" /></svg>
+);
+export const IconLogout = ({ className }: P) => (
+  <svg {...base(className)}><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 8l-4 4 4 4M6 12h10" /></svg>
+);
+export const IconMenu = ({ className }: P) => (
+  <svg {...base(className)}><path d="M4 7h16M4 12h16M4 17h16" /></svg>
+);
+export const IconClock = ({ className }: P) => (
+  <svg {...base(className)}><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 2" /></svg>
+);
