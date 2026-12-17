@@ -56,7 +56,7 @@ Customers need an Instagram **professional account** (Business or Creator, free 
 
 1. Create a [Stripe](https://dashboard.stripe.com) account. Use **test mode** first.
 2. **Product catalogue**: create three products (Starter, Pro, Agency) each with a recurring monthly price. Copy each price id (`price_...`) into `STRIPE_PRICE_STARTER`, `STRIPE_PRICE_PRO`, `STRIPE_PRICE_AGENCY`. The amounts must match `PLAN_PRICES` in `packages/shared/src/plans.ts` (shown on the pricing page; currently $29 / $79 / $499, placeholders until pricing is decided).
-   For the Agency plan also create an **"Extra client"** recurring monthly price (currently $40, per unit) and put its id in `STRIPE_PRICE_AGENCY_EXTRA_CLIENT`. The app keeps that line item's quantity equal to the number of active clients above the 10 included, so Stripe prorates when agencies add or archive clients.
+   For the Agency plan also create an **"Extra client"** recurring monthly price (currently $40, per unit) and put its id in `STRIPE_PRICE_AGENCY_EXTRA_CLIENT`. The app keeps that line item's quantity equal to the number of active clients above the 5 included, so Stripe prorates when agencies add or archive clients.
 3. **Developers > API keys**: copy the secret key into `STRIPE_SECRET_KEY`.
 4. **Developers > Webhooks > Add endpoint**: URL `https://<your-domain>/api/billing/webhook`, events:
    `checkout.session.completed`, `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`, `customer.subscription.paused`, `customer.subscription.resumed`.

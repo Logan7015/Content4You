@@ -12,7 +12,7 @@ export const PLAN_DETAILS: {
   plan: Exclude<Plan, "free">;
   name: string;
   price: number;
-  /** e.g. "+$40 per client after 10" */
+  /** e.g. "+$40 per client after 5" */
   priceNote?: string;
   blurb: string;
   features: string[];

@@ -15,7 +15,7 @@ export interface PlanLimits {
   includedClients: number;
   /** Team members, counting pending invites. */
   seats: number;
-  /** Minutes of source video processed per billing period. */
+  /** Minutes of source video processed per billing period (the "hours per month" allowance; 60 = 1 hour). */
   minutesPerMonth: number;
   /** Extra minutes per month for each billed extra client. */
   minutesPerExtraClient: number;
@@ -55,7 +55,7 @@ export const PLAN_LIMITS: Record<Plan, PlanLimits> = {
   },
   agency: {
     maxClients: null,
-    includedClients: 10,
+    includedClients: 5,
     seats: 25,
     minutesPerMonth: 3000,
     minutesPerExtraClient: 300,
