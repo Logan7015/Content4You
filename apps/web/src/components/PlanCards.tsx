@@ -16,7 +16,7 @@ export function PlanCards({ action }: { action: (plan: (typeof PLAN_DETAILS)[num
           )}
         >
           {p.highlighted && (
-            <span className="absolute -top-3 left-6 rounded-full bg-brand-500 px-2.5 py-0.5 text-xs font-semibold text-white">Most popular</span>
+            <span className="absolute -top-3 left-6 rounded-full bg-brand-500 px-2.5 py-0.5 text-xs font-semibold text-white">Built for agencies</span>
           )}
           <p className="font-semibold">{p.name}</p>
           <p className="mt-1 text-sm text-zinc-400">{p.blurb}</p>
@@ -24,6 +24,7 @@ export function PlanCards({ action }: { action: (plan: (typeof PLAN_DETAILS)[num
             <span className="text-4xl font-bold tracking-tight">${p.price}</span>
             <span className="text-sm text-zinc-400">/ month</span>
           </p>
+          {p.priceNote && <p className="mt-1 text-xs text-zinc-400">{p.priceNote}</p>}
           <ul className="my-6 flex flex-1 flex-col gap-2.5 text-sm text-zinc-300">
             {p.features.map((f) => (
               <li key={f} className="flex gap-2">

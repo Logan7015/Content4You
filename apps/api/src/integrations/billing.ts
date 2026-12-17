@@ -6,8 +6,8 @@
  * Stripe and writes its current state, so out-of-order or repeated events are harmless.
  */
 import Stripe from "stripe";
-import { eq, schema, type Db } from "@c4y/db";
-import type { Plan, SubscriptionStatus } from "@c4y/shared";
+import { and, count, eq, isNull, schema, type Db } from "@c4y/db";
+import { extraClients, type Plan, type SubscriptionStatus } from "@c4y/shared";
 import type { Env } from "../env.js";
 
 export type PaidPlan = Exclude<Plan, "free">;
@@ -73,7 +73,8 @@ export async function syncSubscription(db: Db, env: Env, sub: Stripe.Subscriptio
   }
   if (!workspaceId) return null;
 
-  const plan = planForPrice(env, sub.items.data[0]?.price.id);
+  // The agency plan has a second item (extra clients); the plan is whichever item maps to one.
+  const plan = sub.items.data.map((i) => planForPrice(env, i.price.id)).find((p) => p !== null) ?? null;
   const status = mapStatus(sub.status);
   const values = {
     stripeCustomerId: customerId,
@@ -101,4 +102,40 @@ export async function syncSubscription(db: Db, env: Env, sub: Stripe.Subscriptio
     await tx.update(schema.workspace).set({ plan: effectivePlan }).where(eq(schema.workspace.id, workspaceId));
   });
   return workspaceId;
+}
+
+/**
+ * Agency plan: keeps the "extra client" subscription item's quantity equal to
+ * active clients over the included number. Stripe prorates the change.
+ * Best effort: callers log failures; the next client change corrects it.
+ */
+export async function syncExtraClients(db: Db, env: Env, stripe: Stripe | null, workspaceId: string) {
+  if (!stripe || !env.STRIPE_PRICE_AGENCY_EXTRA_CLIENT) return;
+  const [row] = await db
+    .select({ plan: schema.workspace.plan, sub: schema.subscription })
+    .from(schema.workspace)
+    .innerJoin(schema.subscription, eq(schema.subscription.workspaceId, schema.workspace.id))
+    .where(eq(schema.workspace.id, workspaceId));
+  if (!row?.sub.stripeSubscriptionId || !hasPaidAccess(row.sub.status)) return;
+
+  const [clients] = await db
+    .select({ n: count() })
+    .from(schema.client)
+    .where(and(eq(schema.client.workspaceId, workspaceId), isNull(schema.client.archivedAt)));
+  const wanted = extraClients(row.plan, Number(clients?.n ?? 0));
+
+  const sub = await stripe.subscriptions.retrieve(row.sub.stripeSubscriptionId);
+  const item = sub.items.data.find((i) => i.price.id === env.STRIPE_PRICE_AGENCY_EXTRA_CLIENT);
+  if (wanted > 0 && !item) {
+    await stripe.subscriptionItems.create({
+      subscription: sub.id,
+      price: env.STRIPE_PRICE_AGENCY_EXTRA_CLIENT,
+      quantity: wanted,
+      proration_behavior: "create_prorations",
+    });
+  } else if (wanted > 0 && item && item.quantity !== wanted) {
+    await stripe.subscriptionItems.update(item.id, { quantity: wanted, proration_behavior: "create_prorations" });
+  } else if (wanted === 0 && item) {
+    await stripe.subscriptionItems.del(item.id, { proration_behavior: "create_prorations" });
+  }
 }

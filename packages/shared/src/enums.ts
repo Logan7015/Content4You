@@ -32,7 +32,11 @@ export const TIKTOK_PRIVACY_LEVELS = [
 ] as const;
 export type TikTokPrivacyLevel = (typeof TIKTOK_PRIVACY_LEVELS)[number];
 
-export const POST_STATUSES = ["scheduled", "publishing", "published", "failed", "cancelled"] as const;
+/**
+ * awaiting_approval: the clip's client must approve it first. The post is not
+ * queued until then; approving the clip moves it to scheduled.
+ */
+export const POST_STATUSES = ["scheduled", "publishing", "published", "failed", "cancelled", "awaiting_approval"] as const;
 export type PostStatus = (typeof POST_STATUSES)[number];
 
 export const PLANS = ["free", "starter", "pro", "agency"] as const;
@@ -49,3 +53,15 @@ export type SubscriptionStatus = (typeof SUBSCRIPTION_STATUSES)[number];
 
 export const WORKSPACE_ROLES = ["owner", "admin", "member"] as const;
 export type WorkspaceRole = (typeof WORKSPACE_ROLES)[number];
+
+/** Client sign-off on a clip before it can be posted (agency workflow). */
+export const APPROVAL_STATUSES = ["not_requested", "pending", "approved", "changes_requested"] as const;
+export type ApprovalStatus = (typeof APPROVAL_STATUSES)[number];
+
+/** Corner for a client's logo watermark on rendered clips. */
+export const LOGO_POSITIONS = ["top-left", "top-right", "bottom-left", "bottom-right"] as const;
+export type LogoPosition = (typeof LOGO_POSITIONS)[number];
+
+/** Files an agency can upload for branding. */
+export const BRAND_ASSET_KINDS = ["logo", "font"] as const;
+export type BrandAssetKind = (typeof BRAND_ASSET_KINDS)[number];

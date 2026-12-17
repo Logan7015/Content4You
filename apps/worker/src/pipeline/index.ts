@@ -3,7 +3,7 @@ import type { VideoStatus } from "@c4y/shared";
 import type { WorkerEnv } from "../env.js";
 import { probe } from "../ffmpeg.js";
 import type { Storage } from "../storage.js";
-import { renderClip } from "./render.js";
+import { loadBrandKit, renderClip } from "./render.js";
 import { selectClips } from "./selectClips.js";
 import { transcribe } from "./transcribe.js";
 
@@ -49,6 +49,8 @@ export async function runVideoPipeline(deps: Deps, videoId: string, opts: { shor
       videoTitle: video.title,
       log,
     });
+    // An agency client's brand kit sets the caption look of every new clip.
+    const kit = video.clientId ? await loadBrandKit(db, video.clientId) : null;
     await db.delete(schema.clip).where(eq(schema.clip.videoId, videoId));
     const clips = candidates.length
       ? await db
@@ -58,6 +60,8 @@ export async function runVideoPipeline(deps: Deps, videoId: string, opts: { shor
               ...c,
               videoId,
               workspaceId: video.workspaceId,
+              clientId: video.clientId,
+              captionStyle: kit?.captionStyle ?? null,
               // Burned-in captions are the norm on shorts; YouTube long-form uses its own CC.
               captionsEnabled: c.kind === "short",
             })),

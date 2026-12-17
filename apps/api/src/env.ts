@@ -37,6 +37,10 @@ const schema = z.object({
   STRIPE_PRICE_STARTER: z.string().optional(),
   STRIPE_PRICE_PRO: z.string().optional(),
   STRIPE_PRICE_AGENCY: z.string().optional(),
+  /** Recurring per-unit price for each client over the agency plan's included number. */
+  STRIPE_PRICE_AGENCY_EXTRA_CLIENT: z.string().optional(),
+  /** Hostname agencies point their custom domain's CNAME at (where the web app is served). */
+  CUSTOM_DOMAIN_CNAME_TARGET: z.string().optional(),
   /** Free trial length for new subscriptions; 0 disables trials. */
   STRIPE_TRIAL_DAYS: z.coerce.number().int().nonnegative().default(0),
 });

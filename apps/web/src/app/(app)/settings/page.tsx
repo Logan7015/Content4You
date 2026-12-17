@@ -1,14 +1,15 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
-import { PLATFORMS, type Platform, type SocialAccount } from "@c4y/shared";
+import { PLATFORMS, type Platform, type SocialAccount, type Usage } from "@c4y/shared";
 import { api } from "@/lib/api";
 import { errorMessage } from "@/lib/errors";
 import { formatRelative } from "@/lib/format";
 import { PLATFORM_META } from "@/lib/platforms";
-import { useMe } from "@/components/app/AppShell";
+import { useClients, useMe } from "@/components/app/AppShell";
+import { UsagePanel } from "@/components/app/UsagePanel";
 import { PlanCards } from "@/components/PlanCards";
 import { PlatformIcon } from "@/components/PlatformIcon";
-import { Alert, Badge, Button, Card, PageHeader } from "@/components/ui";
+import { Alert, Badge, Button, Card, PageHeader, cx } from "@/components/ui";
 
 const PLATFORM_NOTE: Record<Platform, string> = {
   youtube: "Long edits and YouTube Shorts",
@@ -18,6 +19,8 @@ const PLATFORM_NOTE: Record<Platform, string> = {
 
 export default function SettingsPage() {
   const me = useMe();
+  const { active: clients, activeClientId, byId } = useClients();
+  const [usage, setUsage] = useState<Usage | null>(null);
   const [accounts, setAccounts] = useState<SocialAccount[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
@@ -33,6 +36,7 @@ export default function SettingsPage() {
 
   useEffect(() => {
     void load();
+    api.getUsage().then(setUsage).catch(() => undefined);
     // The OAuth and checkout flows send people back here with a result in the query string.
     const q = new URLSearchParams(window.location.search);
     const connected = q.get("connected") as Platform | null;
@@ -58,8 +62,14 @@ export default function SettingsPage() {
 
   const connect = (platform: Platform) =>
     run(`connect-${platform}`, async () => {
-      const { authorizeUrl } = await api.connectSocialAccount({ body: { platform } });
+      const { authorizeUrl } = await api.connectSocialAccount({ body: { platform, clientId: activeClientId ?? undefined } });
       window.location.href = authorizeUrl;
+    });
+
+  const assign = (a: SocialAccount, clientId: string | null) =>
+    run(`assign-${a.id}`, async () => {
+      const { account } = await api.updateSocialAccount({ params: { id: a.id }, body: { clientId } });
+      setAccounts((list) => list?.map((x) => (x.id === a.id ? account : x)) ?? null);
     });
 
   const disconnect = (a: SocialAccount) =>
@@ -95,7 +105,13 @@ export default function SettingsPage() {
 
       <section id="accounts" className="mb-12 scroll-mt-24">
         <h2 className="text-lg font-semibold">Connected accounts</h2>
-        <p className="mb-4 text-sm text-zinc-400">Connect the channels you want us to post to.</p>
+        <p className="mb-4 text-sm text-zinc-400">
+          Connect the channels you want us to post to.
+          {clients.length > 0 &&
+            (activeClientId
+              ? ` New accounts are connected for ${byId(activeClientId)?.name}.`
+              : " Pick a client in the sidebar first to connect accounts for them, or assign each account below.")}
+        </p>
         <Card className="divide-y divide-ink-700">
           {PLATFORMS.map((platform) => {
             const linked = accounts?.filter((a) => a.platform === platform) ?? [];
@@ -115,6 +131,25 @@ export default function SettingsPage() {
                   <div key={a.id} className="ml-12 flex items-center gap-3 rounded-lg bg-ink-850 px-3 py-2 text-sm">
                     <span className="size-2 rounded-full bg-emerald-400" />
                     <span className="flex-1 truncate">{a.displayName}</span>
+                    {clients.length > 0 && (
+                      <select
+                        value={a.clientId ?? ""}
+                        onChange={(e) => void assign(a, e.target.value || null)}
+                        disabled={busy === `assign-${a.id}`}
+                        aria-label={`Client for ${a.displayName}`}
+                        className={cx(
+                          "max-w-40 rounded-md border border-ink-600 bg-ink-900 px-2 py-1 text-xs text-zinc-200",
+                          !a.clientId && "text-zinc-500",
+                        )}
+                      >
+                        <option value="">Our own account</option>
+                        {clients.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.name}
+                          </option>
+                        ))}
+                      </select>
+                    )}
                     <span className="hidden text-xs text-zinc-500 sm:inline">Connected {formatRelative(a.connectedAt)}</span>
                     <Button size="sm" variant="ghost" onClick={() => disconnect(a)} loading={busy === `disconnect-${a.id}`}>
                       Disconnect
@@ -146,6 +181,7 @@ export default function SettingsPage() {
             </Button>
           )}
         </div>
+        {usage && <UsagePanel usage={usage} />}
         <PlanCards
           action={(p) =>
             me.workspace.plan === p.plan ? (

@@ -1,4 +1,4 @@
-import type { PostStatus, VideoStatus } from "@c4y/shared";
+import type { ApprovalStatus, PostStatus, VideoStatus } from "@c4y/shared";
 
 /** 75 -> "1:15", 3725 -> "1:02:05" */
 export function formatDuration(totalSec: number): string {
@@ -94,4 +94,19 @@ export const POST_STATUS_LABEL: Record<PostStatus, string> = {
   published: "Published",
   failed: "Failed",
   cancelled: "Cancelled",
+  awaiting_approval: "Waiting for approval",
+};
+
+export const APPROVAL_LABEL: Record<ApprovalStatus, string> = {
+  not_requested: "Not sent for approval",
+  pending: "Waiting for client",
+  approved: "Approved",
+  changes_requested: "Changes requested",
+};
+
+export const APPROVAL_TONE: Record<ApprovalStatus, "neutral" | "warning" | "success" | "danger"> = {
+  not_requested: "neutral",
+  pending: "warning",
+  approved: "success",
+  changes_requested: "danger",
 };

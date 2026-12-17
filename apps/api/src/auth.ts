@@ -1,6 +1,7 @@
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { schema, type Db } from "@c4y/db";
+import { trustedOriginsLoader } from "./branding.js";
 import type { Env } from "./env.js";
 
 /**
@@ -13,7 +14,8 @@ export function createAuth(db: Db, env: Env) {
     baseURL: env.API_URL,
     basePath: "/api/auth",
     secret: env.BETTER_AUTH_SECRET,
-    trustedOrigins: [env.WEB_URL],
+    // WEB_URL plus agencies' verified custom domains (white-label).
+    trustedOrigins: trustedOriginsLoader(db, env),
     database: drizzleAdapter(db, {
       provider: "pg",
       schema: {

@@ -51,6 +51,27 @@ export interface RenderPlan {
   frame?: { mode: "center" | "track" | "fit"; centerExpr?: string };
   /** ASS subtitle file to burn in (already on the output timeline). */
   assPath?: string;
+  /** Folder of extra fonts for the captions (a client's brand font). */
+  fontsDir?: string;
+  /** A client's logo burned in as a watermark, under the captions. */
+  logo?: {
+    path: string;
+    position: "top-left" | "top-right" | "bottom-left" | "bottom-right";
+    /** Width as a fraction of the output width. */
+    scale: number;
+    opacity: number;
+  };
+}
+
+/** Pixel position of a watermark, kept clear of the TikTok/Reels UI on shorts. */
+export function logoOverlayPosition(kind: "short" | "long", position: NonNullable<RenderPlan["logo"]>["position"]) {
+  const [w, h] = kind === "short" ? [1080, 1920] : [1920, 1080];
+  const side = Math.round(w * 0.04);
+  const top = Math.round(h * (kind === "short" ? 0.06 : 0.04));
+  const bottom = Math.round(h * (kind === "short" ? 0.2 : 0.04));
+  const x = position.endsWith("left") ? `${side}` : `W-w-${side}`;
+  const y = position.startsWith("top") ? `${top}` : `H-h-${bottom}`;
+  return { x, y };
 }
 
 /**
@@ -105,8 +126,21 @@ export function renderArgs(p: RenderPlan) {
   }
   v = "[framed]";
 
+  if (p.logo) {
+    const outW = p.kind === "short" ? 1080 : 1920;
+    const logoW = Math.max(16, Math.round((outW * Math.min(0.4, Math.max(0.05, p.logo.scale))) / 2) * 2);
+    const opacity = Math.min(1, Math.max(0.1, p.logo.opacity)).toFixed(2);
+    const { x, y } = logoOverlayPosition(p.kind, p.logo.position);
+    f.push(
+      `[1:v]scale=${logoW}:-1,format=rgba,colorchannelmixer=aa=${opacity}[logo]`,
+      `${v}[logo]overlay=x=${x}:y=${y}:format=auto,format=yuv420p[branded]`,
+    );
+    v = "[branded]";
+  }
+
   if (p.assPath) {
-    f.push(`${v}ass=filename='${escapeFilterPath(p.assPath)}'[vout]`);
+    const fonts = p.fontsDir ? `:fontsdir='${escapeFilterPath(p.fontsDir)}'` : "";
+    f.push(`${v}ass=filename='${escapeFilterPath(p.assPath)}'${fonts}[vout]`);
     v = "[vout]";
   }
 
@@ -115,6 +149,7 @@ export function renderArgs(p: RenderPlan) {
     "-ss", String(first.startSec),
     "-to", String(last.endSec),
     "-i", p.input,
+    ...(p.logo ? ["-i", p.logo.path] : []),
     "-filter_complex", f.join(";"),
     "-map", v,
     ...(a ? ["-map", a] : []),

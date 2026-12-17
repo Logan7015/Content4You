@@ -3,6 +3,7 @@ import { and, asc, desc, eq, schema } from "@c4y/db";
 import { QUEUES, storageKeys } from "@c4y/shared";
 import { findVideo, requireUser, type AppContext } from "../context.js";
 import { HttpError, notFound, route } from "../lib/http.js";
+import { assertCanUpload, getUsage } from "../limits.js";
 import { toClip, toVideo } from "../serializers.js";
 
 const MAX_UPLOAD_BYTES = 5 * 1024 ** 3; // 5 GB, single presigned PUT limit
@@ -11,7 +12,15 @@ export function videoRoutes(app: FastifyInstance, ctx: AppContext) {
   route(app, "createUpload", async ({ body }, req) => {
     const { user, workspaceId } = await requireUser(ctx, req);
     if (body.sizeBytes > MAX_UPLOAD_BYTES) throw new HttpError(413, "too_large", "Videos must be under 5 GB");
-    // TODO(integrations): enforce plan limits (minutes per month) here.
+    assertCanUpload(await getUsage(ctx, workspaceId));
+    if (body.clientId) {
+      const [c] = await ctx.db
+        .select({ archivedAt: schema.client.archivedAt })
+        .from(schema.client)
+        .where(and(eq(schema.client.id, body.clientId), eq(schema.client.workspaceId, workspaceId)));
+      if (!c) throw notFound("Client");
+      if (c.archivedAt) throw new HttpError(400, "client_archived", "This client is archived. Restore them to upload.");
+    }
 
     const id = crypto.randomUUID();
     const sourceKey = storageKeys.source(workspaceId, id, body.filename);
@@ -21,6 +30,7 @@ export function videoRoutes(app: FastifyInstance, ctx: AppContext) {
         id,
         workspaceId,
         uploadedById: user.id,
+        clientId: body.clientId ?? null,
         title: body.title ?? body.filename.replace(/\.[^.]+$/, ""),
         sourceKey,
         contentType: body.contentType,
@@ -78,7 +88,7 @@ export function videoRoutes(app: FastifyInstance, ctx: AppContext) {
       .from(schema.video)
       .where(eq(schema.video.workspaceId, workspaceId))
       .orderBy(desc(schema.video.createdAt))
-      .limit(100);
+      .limit(300);
     return { videos: rows.map(toVideo) };
   });
 

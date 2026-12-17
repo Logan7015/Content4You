@@ -21,9 +21,19 @@ export function clipRoutes(app: FastifyInstance, ctx: AppContext) {
     const start = body.startSec ?? existing.startSec;
     const end = body.endSec ?? existing.endSec;
     if (end <= start) throw new HttpError(400, "invalid_range", "endSec must be after startSec");
+    // Changing what the video looks like sends an approved (or rejected) clip back to the client.
+    const changesVideo =
+      (body.startSec !== undefined && body.startSec !== existing.startSec) ||
+      (body.endSec !== undefined && body.endSec !== existing.endSec) ||
+      (body.captionsEnabled !== undefined && body.captionsEnabled !== existing.captionsEnabled) ||
+      (body.captionStyle !== undefined && JSON.stringify(body.captionStyle) !== JSON.stringify(existing.captionStyle));
+    const reReview =
+      changesVideo && (existing.approvalStatus === "approved" || existing.approvalStatus === "changes_requested")
+        ? { approvalStatus: "pending" as const, approvalBy: null, approvalUpdatedAt: new Date() }
+        : {};
     const [row] = await ctx.db
       .update(schema.clip)
-      .set({ ...body, startSec: start, endSec: end })
+      .set({ ...body, startSec: start, endSec: end, ...reReview })
       .where(eq(schema.clip.id, existing.id))
       .returning();
     return { clip: toClip(row!) };

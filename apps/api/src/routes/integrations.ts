@@ -8,11 +8,13 @@
  */
 import type { FastifyInstance, FastifyReply } from "fastify";
 import type Stripe from "stripe";
-import { and, decryptToken, desc, encryptToken, eq, parseTokenKey, schema } from "@c4y/db";
+import { and, decryptToken, desc, encryptToken, eq, inArray, parseTokenKey, schema } from "@c4y/db";
 import { PLATFORMS, QUEUES, type Platform } from "@c4y/shared";
 import { requireUser, type AppContext } from "../context.js";
 import { HttpError, notFound, route } from "../lib/http.js";
-import { createStripe, priceForPlan, syncSubscription, hasPaidAccess } from "../integrations/billing.js";
+import { clipNeedsApproval } from "../approvals.js";
+import { createStripe, priceForPlan, syncExtraClients, syncSubscription, hasPaidAccess } from "../integrations/billing.js";
+import { getUsage } from "../limits.js";
 import { createState, verifyState } from "../integrations/oauthState.js";
 import { ProviderError } from "../integrations/http.js";
 import { providers, redirectUriFor } from "../integrations/providers.js";
@@ -41,6 +43,15 @@ export function integrationRoutes(app: FastifyInstance, ctx: AppContext) {
     }
   };
 
+  const findClient = async (workspaceId: string, clientId: string) => {
+    const [c] = await db
+      .select({ id: schema.client.id })
+      .from(schema.client)
+      .where(and(eq(schema.client.id, clientId), eq(schema.client.workspaceId, workspaceId)));
+    if (!c) throw notFound("Client");
+    return c;
+  };
+
   // ---------- Social accounts ----------
 
   route(app, "listSocialAccounts", async (_i, req) => {
@@ -52,6 +63,7 @@ export function integrationRoutes(app: FastifyInstance, ctx: AppContext) {
     return {
       accounts: rows.map((r) => ({
         id: r.id,
+        clientId: r.clientId,
         platform: r.platform,
         displayName: r.displayName,
         connectedAt: r.createdAt.toISOString(),
@@ -64,7 +76,11 @@ export function integrationRoutes(app: FastifyInstance, ctx: AppContext) {
     const provider = providers[body.platform];
     if (!provider.isConfigured(env)) throw notConfigured(`${provider.label} posting`);
     tokenKey(); // fail before sending the user away if tokens could not be stored
-    const state = createState({ workspaceId, userId: user.id, platform: body.platform }, env.BETTER_AUTH_SECRET);
+    if (body.clientId) await findClient(workspaceId, body.clientId);
+    const state = createState(
+      { workspaceId, userId: user.id, platform: body.platform, clientId: body.clientId ?? null },
+      env.BETTER_AUTH_SECRET,
+    );
     return { authorizeUrl: provider.authorizeUrl(env, redirectUriFor(env, body.platform), state) };
   });
 
@@ -101,10 +117,11 @@ export function integrationRoutes(app: FastifyInstance, ctx: AppContext) {
         };
         await db
           .insert(schema.socialAccount)
-          .values({ workspaceId, platform, externalId: acct.externalId, ...values })
+          .values({ workspaceId, platform, externalId: acct.externalId, clientId: parsed.clientId ?? null, ...values })
           .onConflictDoUpdate({
             target: [schema.socialAccount.workspaceId, schema.socialAccount.platform, schema.socialAccount.externalId],
-            set: values,
+            // Reconnecting from a client's page moves the account to that client.
+            set: { ...values, ...(parsed.clientId ? { clientId: parsed.clientId } : {}) },
           });
         return back({ connected: platform });
       } catch (err) {
@@ -131,6 +148,20 @@ export function integrationRoutes(app: FastifyInstance, ctx: AppContext) {
       }
     }
     return { ok: true as const };
+  });
+
+  route(app, "updateSocialAccount", async ({ params, body }, req) => {
+    const { workspaceId } = await requireUser(ctx, req);
+    if (body.clientId) await findClient(workspaceId, body.clientId);
+    const [row] = await db
+      .update(schema.socialAccount)
+      .set({ clientId: body.clientId })
+      .where(and(eq(schema.socialAccount.id, params.id), eq(schema.socialAccount.workspaceId, workspaceId)))
+      .returning();
+    if (!row) throw notFound("Social account");
+    return {
+      account: { id: row.id, clientId: row.clientId, platform: row.platform, displayName: row.displayName, connectedAt: row.createdAt.toISOString() },
+    };
   });
 
   route(app, "getTikTokCreatorInfo", async ({ params }, req) => {
@@ -180,6 +211,9 @@ export function integrationRoutes(app: FastifyInstance, ctx: AppContext) {
     if (clip.status !== "ready" || !clip.outputKey) {
       throw new HttpError(409, "clip_not_ready", "This clip has not finished rendering yet");
     }
+    if (clip.clientId && account.clientId && clip.clientId !== account.clientId) {
+      throw new HttpError(400, "wrong_client", "This account posts for a different client than the clip");
+    }
     if (clip.kind === "long" && account.platform !== "youtube") {
       throw new HttpError(400, "wrong_format", "Long-form edits can only be posted to YouTube");
     }
@@ -205,6 +239,8 @@ export function integrationRoutes(app: FastifyInstance, ctx: AppContext) {
       when = Math.max(when, now); // a time in the past means "now"
     }
 
+    // Held until the client approves the clip; approving queues it (see approvals.ts).
+    const held = await clipNeedsApproval(ctx, clip);
     const [post] = await db
       .insert(schema.scheduledPost)
       .values({
@@ -214,9 +250,10 @@ export function integrationRoutes(app: FastifyInstance, ctx: AppContext) {
         caption: body.caption,
         tiktokOptions: body.tiktok ?? null,
         scheduledFor: new Date(when),
+        status: held ? "awaiting_approval" : "scheduled",
       })
       .returning();
-    await ctx.queues.enqueue(QUEUES.publishPost, { postId: post!.id }, { delayMs: when - now, jobId: post!.id });
+    if (!held) await ctx.queues.enqueue(QUEUES.publishPost, { postId: post!.id }, { delayMs: when - now, jobId: post!.id });
     return { post: serializePost(post!, account.platform) };
   });
 
@@ -227,7 +264,7 @@ export function integrationRoutes(app: FastifyInstance, ctx: AppContext) {
     const [cancelled] = await db
       .update(schema.scheduledPost)
       .set({ status: "cancelled" })
-      .where(and(where, eq(schema.scheduledPost.status, "scheduled")))
+      .where(and(where, inArray(schema.scheduledPost.status, ["scheduled", "awaiting_approval"])))
       .returning({ id: schema.scheduledPost.id });
     if (cancelled) return { ok: true as const };
     const [existing] = await db.select({ status: schema.scheduledPost.status }).from(schema.scheduledPost).where(where);
@@ -273,11 +310,19 @@ export function integrationRoutes(app: FastifyInstance, ctx: AppContext) {
       customerId = row?.c ?? customerId;
     }
 
+    // Agency: clients over the included number are billed per client from day one.
+    const lineItems: { price: string; quantity: number }[] = [{ price, quantity: 1 }];
+    if (body.plan === "agency" && env.STRIPE_PRICE_AGENCY_EXTRA_CLIENT) {
+      const usage = await getUsage(ctx, workspaceId);
+      const extra = Math.max(0, usage.clients - usage.includedClients);
+      if (extra > 0) lineItems.push({ price: env.STRIPE_PRICE_AGENCY_EXTRA_CLIENT, quantity: extra });
+    }
+
     const session = await stripe.checkout.sessions.create({
       mode: "subscription",
       customer: customerId,
       client_reference_id: workspaceId,
-      line_items: [{ price, quantity: 1 }],
+      line_items: lineItems,
       allow_promotion_codes: true,
       metadata: { workspaceId },
       subscription_data: {
@@ -350,6 +395,8 @@ export function integrationRoutes(app: FastifyInstance, ctx: AppContext) {
     const sub = await stripe.subscriptions.retrieve(subscriptionId);
     const workspaceId = await syncSubscription(db, env, sub);
     if (!workspaceId) app.log.warn({ subscriptionId }, "Stripe subscription with no matching workspace");
+    // After a plan change (e.g. leaving Agency), add or drop the extra-client item to match.
+    else await syncExtraClients(db, env, stripe, workspaceId).catch((err) => app.log.error({ err }, "extra client sync failed"));
   }
 }
 

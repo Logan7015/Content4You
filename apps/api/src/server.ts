@@ -6,6 +6,7 @@ import { coreRoutes } from "./routes/core.js";
 import { videoRoutes } from "./routes/videos.js";
 import { clipRoutes } from "./routes/clips.js";
 import { integrationRoutes } from "./routes/integrations.js";
+import { agencyRoutes } from "./routes/agency.js";
 
 export async function buildServer(ctx: AppContext) {
   const app = Fastify({
@@ -59,6 +60,7 @@ export async function buildServer(ctx: AppContext) {
   videoRoutes(app, ctx);
   clipRoutes(app, ctx);
   integrationRoutes(app, ctx);
+  agencyRoutes(app, ctx);
 
   return app;
 }

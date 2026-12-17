@@ -15,6 +15,8 @@ export async function uploadVideo(
   file: File,
   opts: {
     title?: string;
+    /** Agency client the video is for; their brand kit is applied. */
+    clientId?: string | null;
     onProgress?: (p: UploadProgress) => void;
     /** Called once the video row exists, before the file is sent. */
     onCreated?: (videoId: string) => void;
@@ -25,7 +27,7 @@ export async function uploadVideo(
 ) {
   const contentType = file.type || "video/mp4";
   const { video, uploadUrl } = await api.createUpload({
-    body: { filename: file.name, contentType, sizeBytes: file.size, title: opts.title?.trim() || undefined },
+    body: { filename: file.name, contentType, sizeBytes: file.size, title: opts.title?.trim() || undefined, clientId: opts.clientId ?? undefined },
   });
   opts.onCreated?.(video.id);
 
