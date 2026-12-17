@@ -1,0 +1,21 @@
+{
+  "name": "content4you",
+  "private": true,
+  "packageManager": "pnpm@10.28.0",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "dev": "turbo run dev",
+    "build": "turbo run build",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test",
+    "db:generate": "pnpm --filter @c4y/db generate",
+    "db:migrate": "pnpm --filter @c4y/db migrate",
+    "db:studio": "pnpm --filter @c4y/db studio",
+    "infra:up": "docker compose up -d",
+    "infra:down": "docker compose down"
+  },
+  "devDependencies": {
+    "turbo": "^2.11.17",
+    "typescript": "^5.9.3"
+  }
+}

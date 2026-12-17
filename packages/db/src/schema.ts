@@ -1,0 +1,282 @@
+/**
+ * Database schema (Postgres, Drizzle ORM).
+ *
+ * After changing this file run `pnpm db:generate` to create a migration,
+ * then `pnpm db:migrate` to apply it. Commit the generated migration.
+ *
+ * Tenancy: every business is a `workspace`. All customer data hangs off
+ * workspace_id, and every API query must filter by it.
+ */
+import {
+  boolean,
+  doublePrecision,
+  index,
+  integer,
+  jsonb,
+  pgEnum,
+  pgTable,
+  primaryKey,
+  text,
+  timestamp,
+  uniqueIndex,
+} from "drizzle-orm/pg-core";
+import {
+  CLIP_KINDS,
+  CLIP_STATUSES,
+  PLANS,
+  PLATFORMS,
+  POST_STATUSES,
+  SUBSCRIPTION_STATUSES,
+  VIDEO_STATUSES,
+  WORKSPACE_ROLES,
+  type CaptionStyle,
+  type TranscriptSegment,
+} from "@c4y/shared";
+
+const id = () =>
+  text("id")
+    .primaryKey()
+    .$defaultFn(() => crypto.randomUUID());
+const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
+const updatedAt = () =>
+  timestamp("updated_at", { withTimezone: true })
+    .notNull()
+    .defaultNow()
+    .$onUpdate(() => new Date());
+
+// ---------- Enums ----------
+
+export const videoStatus = pgEnum("video_status", VIDEO_STATUSES);
+export const clipKind = pgEnum("clip_kind", CLIP_KINDS);
+export const clipStatus = pgEnum("clip_status", CLIP_STATUSES);
+export const platform = pgEnum("platform", PLATFORMS);
+export const postStatus = pgEnum("post_status", POST_STATUSES);
+export const plan = pgEnum("plan", PLANS);
+export const subscriptionStatus = pgEnum("subscription_status", SUBSCRIPTION_STATUSES);
+export const workspaceRole = pgEnum("workspace_role", WORKSPACE_ROLES);
+
+// ---------- Auth (tables required by Better Auth; keep column names) ----------
+
+export const user = pgTable("user", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull(),
+  email: text("email").notNull().unique(),
+  emailVerified: boolean("email_verified").notNull().default(false),
+  image: text("image"),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+});
+
+export const session = pgTable(
+  "session",
+  {
+    id: text("id").primaryKey(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    token: text("token").notNull().unique(),
+    ipAddress: text("ip_address"),
+    userAgent: text("user_agent"),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index("session_user_idx").on(t.userId)],
+);
+
+export const account = pgTable(
+  "account",
+  {
+    id: text("id").primaryKey(),
+    accountId: text("account_id").notNull(),
+    providerId: text("provider_id").notNull(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    accessToken: text("access_token"),
+    refreshToken: text("refresh_token"),
+    idToken: text("id_token"),
+    accessTokenExpiresAt: timestamp("access_token_expires_at", { withTimezone: true }),
+    refreshTokenExpiresAt: timestamp("refresh_token_expires_at", { withTimezone: true }),
+    scope: text("scope"),
+    password: text("password"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index("account_user_idx").on(t.userId)],
+);
+
+export const verification = pgTable("verification", {
+  id: text("id").primaryKey(),
+  identifier: text("identifier").notNull(),
+  value: text("value").notNull(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+});
+
+// ---------- Tenancy ----------
+
+export const workspace = pgTable("workspace", {
+  id: id(),
+  name: text("name").notNull(),
+  plan: plan("plan").notNull().default("free"),
+  /** Minutes of source video processed in the current billing period. */
+  minutesUsed: integer("minutes_used").notNull().default(0),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+});
+
+export const workspaceMember = pgTable(
+  "workspace_member",
+  {
+    workspaceId: text("workspace_id")
+      .notNull()
+      .references(() => workspace.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    role: workspaceRole("role").notNull().default("member"),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.workspaceId, t.userId] }), index("workspace_member_user_idx").on(t.userId)],
+);
+
+// ---------- Billing (Stripe) ----------
+
+export const subscription = pgTable("subscription", {
+  id: id(),
+  workspaceId: text("workspace_id")
+    .notNull()
+    .unique()
+    .references(() => workspace.id, { onDelete: "cascade" }),
+  stripeCustomerId: text("stripe_customer_id").notNull().unique(),
+  stripeSubscriptionId: text("stripe_subscription_id").unique(),
+  plan: plan("plan").notNull(),
+  status: subscriptionStatus("status").notNull(),
+  currentPeriodEnd: timestamp("current_period_end", { withTimezone: true }),
+  cancelAtPeriodEnd: boolean("cancel_at_period_end").notNull().default(false),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+});
+
+// ---------- Media ----------
+
+export const video = pgTable(
+  "video",
+  {
+    id: id(),
+    workspaceId: text("workspace_id")
+      .notNull()
+      .references(() => workspace.id, { onDelete: "cascade" }),
+    uploadedById: text("uploaded_by_id").references(() => user.id, { onDelete: "set null" }),
+    title: text("title").notNull(),
+    status: videoStatus("status").notNull().default("awaiting_upload"),
+    sourceKey: text("source_key").notNull(),
+    contentType: text("content_type").notNull(),
+    sizeBytes: doublePrecision("size_bytes").notNull(),
+    durationSec: doublePrecision("duration_sec"),
+    width: integer("width"),
+    height: integer("height"),
+    error: text("error"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index("video_workspace_idx").on(t.workspaceId, t.createdAt)],
+);
+
+export const transcript = pgTable("transcript", {
+  videoId: text("video_id")
+    .primaryKey()
+    .references(() => video.id, { onDelete: "cascade" }),
+  language: text("language"),
+  /** Word-level timestamps, used for clip selection and burned-in captions. */
+  segments: jsonb("segments").$type<TranscriptSegment[]>().notNull(),
+  provider: text("provider").notNull(),
+  createdAt: createdAt(),
+});
+
+export const clip = pgTable(
+  "clip",
+  {
+    id: id(),
+    videoId: text("video_id")
+      .notNull()
+      .references(() => video.id, { onDelete: "cascade" }),
+    workspaceId: text("workspace_id")
+      .notNull()
+      .references(() => workspace.id, { onDelete: "cascade" }),
+    kind: clipKind("kind").notNull(),
+    status: clipStatus("status").notNull().default("pending"),
+    title: text("title").notNull(),
+    description: text("description"),
+    startSec: doublePrecision("start_sec").notNull(),
+    endSec: doublePrecision("end_sec").notNull(),
+    score: doublePrecision("score"),
+    /** Why the AI picked this moment; shown to the user, useful for tuning. */
+    reasoning: text("reasoning"),
+    captionsEnabled: boolean("captions_enabled").notNull().default(true),
+    captionStyle: jsonb("caption_style").$type<CaptionStyle>(),
+    /** Crop/reframe instructions for 9:16 (e.g. face-tracking keyframes). */
+    reframe: jsonb("reframe").$type<Record<string, unknown>>(),
+    outputKey: text("output_key"),
+    thumbnailKey: text("thumbnail_key"),
+    error: text("error"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index("clip_video_idx").on(t.videoId), index("clip_workspace_idx").on(t.workspaceId)],
+);
+
+// ---------- Social posting ----------
+
+export const socialAccount = pgTable(
+  "social_account",
+  {
+    id: id(),
+    workspaceId: text("workspace_id")
+      .notNull()
+      .references(() => workspace.id, { onDelete: "cascade" }),
+    platform: platform("platform").notNull(),
+    /** The platform's id for the channel / account. */
+    externalId: text("external_id").notNull(),
+    displayName: text("display_name").notNull(),
+    /** Encrypted with TOKEN_ENCRYPTION_KEY. Never store plaintext tokens. */
+    accessTokenEnc: text("access_token_enc").notNull(),
+    refreshTokenEnc: text("refresh_token_enc"),
+    tokenExpiresAt: timestamp("token_expires_at", { withTimezone: true }),
+    scopes: text("scopes"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [uniqueIndex("social_account_unique").on(t.workspaceId, t.platform, t.externalId)],
+);
+
+export const scheduledPost = pgTable(
+  "scheduled_post",
+  {
+    id: id(),
+    workspaceId: text("workspace_id")
+      .notNull()
+      .references(() => workspace.id, { onDelete: "cascade" }),
+    clipId: text("clip_id")
+      .notNull()
+      .references(() => clip.id, { onDelete: "cascade" }),
+    socialAccountId: text("social_account_id")
+      .notNull()
+      .references(() => socialAccount.id, { onDelete: "cascade" }),
+    status: postStatus("status").notNull().default("scheduled"),
+    caption: text("caption").notNull(),
+    scheduledFor: timestamp("scheduled_for", { withTimezone: true }).notNull(),
+    externalPostId: text("external_post_id"),
+    publishedUrl: text("published_url"),
+    error: text("error"),
+    attempts: integer("attempts").notNull().default(0),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index("scheduled_post_due_idx").on(t.status, t.scheduledFor),
+    index("scheduled_post_workspace_idx").on(t.workspaceId),
+  ],
+);
