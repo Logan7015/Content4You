@@ -1,9 +1,10 @@
 import { Worker, type Job } from "bullmq";
 import { Redis } from "ioredis";
 import { createDb } from "@c4y/db";
-import { QUEUES, type PublishPostJob, type RenderClipJob, type VideoPipelineJob } from "@c4y/shared";
+import { QUEUES, type PublishPostJob, type RegenerateShortsJob, type RenderClipJob, type VideoPipelineJob } from "@c4y/shared";
 import { loadEnv } from "./env.js";
 import { runVideoPipeline } from "./pipeline/index.js";
+import { regenerateShorts } from "./pipeline/regenerateShorts.js";
 import { renderClip } from "./pipeline/render.js";
 import { publishPost } from "./publish/index.js";
 import { createStorage } from "./storage.js";
@@ -17,7 +18,12 @@ const log = (msg: string) => console.log(`[worker] ${msg}`);
 const workers = [
   new Worker<VideoPipelineJob>(
     QUEUES.videoPipeline,
-    (job: Job<VideoPipelineJob>) => runVideoPipeline({ env, db, storage, log }, job.data.videoId),
+    (job: Job<VideoPipelineJob>) => runVideoPipeline({ env, db, storage, log }, job.data.videoId, { shortClipSec: job.data.shortClipSec }),
+    { connection, concurrency: env.WORKER_CONCURRENCY, lockDuration: 10 * 60_000 },
+  ),
+  new Worker<RegenerateShortsJob>(
+    QUEUES.regenerateShorts,
+    (job: Job<RegenerateShortsJob>) => regenerateShorts({ env, db, storage, log }, job.data.videoId, job.data.shortClipSec),
     { connection, concurrency: env.WORKER_CONCURRENCY, lockDuration: 10 * 60_000 },
   ),
   new Worker<RenderClipJob>(

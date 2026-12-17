@@ -21,6 +21,8 @@ export async function uploadVideo(
     /** Called once the video row exists, before the file is sent. */
     onCreated?: (videoId: string) => void;
     signal?: AbortSignal;
+    /** Target length for short clips, in seconds (uploader slider). */
+    shortClipSec?: number;
   } = {},
 ) {
   const contentType = file.type || "video/mp4";
@@ -59,5 +61,5 @@ export async function uploadVideo(
     xhr.send(file);
   });
 
-  return (await api.completeUpload({ params: { id: video.id } })).video;
+  return (await api.completeUpload({ params: { id: video.id }, body: { shortClipSec: opts.shortClipSec } })).video;
 }

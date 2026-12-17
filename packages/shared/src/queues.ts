@@ -5,6 +5,8 @@
 export const QUEUES = {
   /** Full pipeline for one uploaded video: probe, transcribe, pick clips, render. */
   videoPipeline: "video-pipeline",
+  /** Re-pick a video's shorts at a new target length, keeping its long edits. */
+  regenerateShorts: "regenerate-shorts",
   /** Re-render a single clip after the user edits it. */
   renderClip: "render-clip",
   /** Publish one scheduled post to a social platform. */
@@ -13,6 +15,12 @@ export const QUEUES = {
 
 export interface VideoPipelineJob {
   videoId: string;
+  /** Target length for short clips in seconds; absent = SHORT_LENGTH.defaultSec. */
+  shortClipSec?: number;
+}
+export interface RegenerateShortsJob {
+  videoId: string;
+  shortClipSec: number;
 }
 export interface RenderClipJob {
   clipId: string;
@@ -23,6 +31,7 @@ export interface PublishPostJob {
 
 export type JobPayloads = {
   [QUEUES.videoPipeline]: VideoPipelineJob;
+  [QUEUES.regenerateShorts]: RegenerateShortsJob;
   [QUEUES.renderClip]: RenderClipJob;
   [QUEUES.publishPost]: PublishPostJob;
 };

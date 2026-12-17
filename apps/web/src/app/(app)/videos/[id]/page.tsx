@@ -10,6 +10,7 @@ import { useClients } from "@/components/app/AppShell";
 import { usePolling } from "@/lib/usePolling";
 import { ClipEditor } from "@/components/app/ClipEditor";
 import { PipelineProgress, statusTone } from "@/components/app/PipelineProgress";
+import { RegenerateShorts } from "@/components/app/RegenerateShorts";
 import { ScheduleDialog } from "@/components/app/ScheduleDialog";
 import { IconDownload, IconScissors, IconSend, IconSparkles, IconTrash } from "@/components/icons";
 import { Alert, Badge, Button, Card, EmptyState, Modal, Spinner, cx } from "@/components/ui";
@@ -174,6 +175,16 @@ export default function VideoPage({ params }: { params: Promise<{ id: string }> 
             ))}
           </div>
         </section>
+      )}
+
+      {video.status === "ready" && video.durationSec != null && (
+        <RegenerateShorts
+          video={video}
+          onStarted={(updated) => {
+            setData((d) => d && { ...d, video: updated });
+            setNotice("Picking new shorts. They'll appear here as they render.");
+          }}
+        />
       )}
 
       {shorts.length > 0 && (

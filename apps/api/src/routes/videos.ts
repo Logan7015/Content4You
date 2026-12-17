@@ -41,7 +41,7 @@ export function videoRoutes(app: FastifyInstance, ctx: AppContext) {
     return { video: toVideo(row!), uploadUrl };
   });
 
-  route(app, "completeUpload", async ({ params }, req) => {
+  route(app, "completeUpload", async ({ params, body }, req) => {
     const { workspaceId } = await requireUser(ctx, req);
     const v = await findVideo(ctx, workspaceId, params.id);
     if (!v) throw notFound("Video");
@@ -52,8 +52,33 @@ export function videoRoutes(app: FastifyInstance, ctx: AppContext) {
       .set({ status: "uploaded" })
       .where(eq(schema.video.id, v.id))
       .returning();
-    await ctx.queues.enqueue(QUEUES.videoPipeline, { videoId: v.id }, { jobId: `pipeline-${v.id}` });
+    await ctx.queues.enqueue(
+      QUEUES.videoPipeline,
+      { videoId: v.id, shortClipSec: body?.shortClipSec },
+      { jobId: `pipeline-${v.id}` },
+    );
     return { video: toVideo(row!) };
+  });
+
+  route(app, "regenerateShorts", async ({ params, body }, req) => {
+    const { workspaceId } = await requireUser(ctx, req);
+    const v = await findVideo(ctx, workspaceId, params.id);
+    if (!v) throw notFound("Video");
+    if (v.status !== "ready") throw new HttpError(409, "not_ready", "Wait until the video has finished processing");
+
+    // Flip the status first so a double click can't queue two runs.
+    const [row] = await ctx.db
+      .update(schema.video)
+      .set({ status: "selecting_clips", error: null })
+      .where(and(eq(schema.video.id, v.id), eq(schema.video.status, "ready")))
+      .returning();
+    if (!row) throw new HttpError(409, "not_ready", "This video is already being processed");
+    await ctx.queues.enqueue(
+      QUEUES.regenerateShorts,
+      { videoId: v.id, shortClipSec: body.shortClipSec },
+      { jobId: `shorts-${v.id}-${Date.now()}` },
+    );
+    return { video: toVideo(row) };
   });
 
   route(app, "listVideos", async (_input, req) => {

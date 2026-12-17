@@ -24,6 +24,7 @@ import {
   VIDEO_STATUSES,
   WORKSPACE_ROLES,
 } from "./enums";
+import { SHORT_LENGTH } from "./clipLength";
 
 // ---------- Shared shapes ----------
 
@@ -574,11 +575,30 @@ export const contract = {
     response: z.object({ video: videoSchema, uploadUrl: z.string() }),
   }),
 
-  /** Step 2 of an upload: marks the file as uploaded and starts processing. */
+  /**
+   * Step 2 of an upload: marks the file as uploaded and starts processing.
+   * `shortClipSec` is the target length for short clips (slider in the uploader).
+   */
   completeUpload: endpoint({
     method: "POST",
     path: "/api/videos/:id/complete",
     params: idParams,
+    body: z
+      .object({ shortClipSec: z.number().int().min(SHORT_LENGTH.minSec).max(SHORT_LENGTH.maxSec).optional() })
+      .optional(),
+    response: z.object({ video: videoSchema }),
+  }),
+
+  /**
+   * Re-picks a ready video's shorts at a new target length and renders them.
+   * Long edits are kept, and so are shorts that are scheduled or posted.
+   * 409 while the video is still processing.
+   */
+  regenerateShorts: endpoint({
+    method: "POST",
+    path: "/api/videos/:id/regenerate-shorts",
+    params: idParams,
+    body: z.object({ shortClipSec: z.number().int().min(SHORT_LENGTH.minSec).max(SHORT_LENGTH.maxSec) }),
     response: z.object({ video: videoSchema }),
   }),
 
