@@ -74,5 +74,5 @@ Open http://localhost:3000, sign up, upload a video. Storage console: http://loc
 | Transcription | Stub, `apps/worker/src/pipeline/transcribe.ts` |
 | AI clip selection | Placeholder, `apps/worker/src/pipeline/selectClips.ts` |
 | Burned-in captions, speaker-tracked reframe | TODO in `apps/worker/src/ffmpeg.ts` |
-| YouTube / TikTok / Instagram posting | Endpoints return 501, `apps/api/src/routes/integrations.ts` |
-| Stripe billing | Endpoints return 501, same file |
+| YouTube / TikTok / Instagram posting | Built (OAuth connect, scheduling, publish worker). Needs developer apps and platform reviews: [docs/integrations-setup.md](docs/integrations-setup.md) |
+| Stripe billing | Built (Checkout, Billing Portal, webhook). Needs Stripe products and webhook: same doc |
