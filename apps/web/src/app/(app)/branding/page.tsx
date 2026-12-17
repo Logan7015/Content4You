@@ -83,7 +83,7 @@ export default function BrandingPage() {
       <>
         <PageHeader title="White-label" description="Put your agency's name, logo and domain on everything your clients see." />
         <Card className="p-8 text-center">
-          <p className="text-zinc-300">White-label is part of the Agency plan.</p>
+          <p className="text-zinc-300">White-label is part of the Agency Pro plan.</p>
           <p className="mt-1 text-sm text-zinc-500">Your logo and colours on the app and client review pages, your own domain, and no Content4You branding.</p>
           <ButtonLink href="/settings#billing" className="mt-5">
             See plans

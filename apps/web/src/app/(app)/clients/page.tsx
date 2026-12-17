@@ -100,7 +100,7 @@ export default function ClientsPage() {
           {usage.maxClients !== null
             ? ` of ${usage.maxClients} on your plan.`
             : ` · ${usage.includedClients} included${usage.extraClients ? `, ${usage.extraClients} extra at $${PLAN_PRICES.agency.perExtraClient}/month each` : ""}.`}
-          {atLimit && " Upgrade to the Agency plan to add more."}
+          {atLimit && " Upgrade to an Agency plan to add more."}
         </p>
       )}
 

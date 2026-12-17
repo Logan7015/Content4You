@@ -1,11 +1,15 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Logo } from "@/components/Logo";
+import { PLAN_LIMITS } from "@c4y/shared";
 import { PlanCards } from "@/components/PlanCards";
 import { PlatformIcon } from "@/components/PlatformIcon";
 import { HeroVisual } from "@/components/landing/HeroVisual";
 import { IconCalendar, IconCaptions, IconScissors, IconSparkles, IconUpload, IconVideo } from "@/components/icons";
 import { buttonClass } from "@/components/styles";
+
+/** Where Enterprise enquiries go. Set NEXT_PUBLIC_SALES_EMAIL once there is a sales inbox. */
+const SALES_EMAIL = process.env.NEXT_PUBLIC_SALES_EMAIL;
 
 export const metadata: Metadata = {
   title: "Content4You | One video in. A week of content out.",
@@ -152,6 +156,15 @@ export default function Home() {
                   </Link>
                 )}
               />
+              <p className="mt-8 text-center text-sm text-zinc-400">
+                Managing more than {PLAN_LIMITS.agency_pro.includedClients} clients or need custom terms?{" "}
+                <span className="font-medium text-zinc-200">Enterprise plans are quoted to fit.</span>{" "}
+                {SALES_EMAIL && (
+                  <a href={`mailto:${SALES_EMAIL}`} className="text-brand-300 hover:underline">
+                    Talk to us
+                  </a>
+                )}
+              </p>
             </div>
           </div>
         </section>

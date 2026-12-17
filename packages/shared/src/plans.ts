@@ -4,7 +4,8 @@
  *
  * Prices are what we display; Stripe is what actually charges. When you change
  * a price here, change the matching Stripe price too (see docs/integrations-setup.md).
- * All numbers are placeholders until Logan settles pricing.
+ * Launch pricing, set 2026-12-17 (subject to change). Enterprise is a custom
+ * quote outside these plans.
  */
 import type { Plan } from "./enums";
 
@@ -60,6 +61,15 @@ export const PLAN_LIMITS: Record<Plan, PlanLimits> = {
     minutesPerMonth: 3000,
     minutesPerExtraClient: 300,
     approvals: true,
+    whiteLabel: false,
+  },
+  agency_pro: {
+    maxClients: null,
+    includedClients: 15,
+    seats: 50,
+    minutesPerMonth: 9000,
+    minutesPerExtraClient: 300,
+    approvals: true,
     whiteLabel: true,
   },
 };
@@ -68,7 +78,8 @@ export const PLAN_LIMITS: Record<Plan, PlanLimits> = {
 export const PLAN_PRICES: Record<Exclude<Plan, "free">, { monthly: number; perExtraClient?: number }> = {
   starter: { monthly: 29 },
   pro: { monthly: 79 },
-  agency: { monthly: 499, perExtraClient: 40 },
+  agency: { monthly: 499, perExtraClient: 60 },
+  agency_pro: { monthly: 999, perExtraClient: 60 },
 };
 
 /** Clients beyond the plan's included number (billed on the agency plan). */

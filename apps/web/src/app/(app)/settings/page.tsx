@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
-import { PLATFORMS, type Platform, type SocialAccount, type Usage } from "@c4y/shared";
+import { PLATFORMS, type Plan, type Platform, type SocialAccount, type Usage } from "@c4y/shared";
 import { api } from "@/lib/api";
 import { errorMessage } from "@/lib/errors";
 import { formatRelative } from "@/lib/format";
@@ -79,7 +79,7 @@ export default function SettingsPage() {
       setAccounts((list) => list?.filter((x) => x.id !== a.id) ?? null);
     });
 
-  const checkout = (plan: "starter" | "pro" | "agency") =>
+  const checkout = (plan: Exclude<Plan, "free">) =>
     run(`plan-${plan}`, async () => {
       const { url } = await api.createCheckoutSession({ body: { plan } });
       window.location.href = url;

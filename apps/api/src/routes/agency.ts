@@ -8,7 +8,7 @@
 import { resolveCname, resolveTxt } from "node:dns/promises";
 import type { FastifyInstance, FastifyReply } from "fastify";
 import { and, asc, desc, eq, gte, inArray, isNull, ne, schema } from "@c4y/db";
-import { brandKitSchema, storageKeys, type BrandKit } from "@c4y/shared";
+import { PLAN_LIMITS, brandKitSchema, storageKeys, type BrandKit } from "@c4y/shared";
 import { decideClip } from "../approvals.js";
 import { appOrigin, normalizeHost, toBranding, workspaceByHost } from "../branding.js";
 import {
@@ -254,7 +254,7 @@ export function agencyRoutes(app: FastifyInstance, ctx: AppContext) {
     reply.header("cache-control", "no-store");
     const { invite, ws } = await loadInvite(params.token);
     return {
-      workspaceName: ws.brandName && ws.plan === "agency" ? ws.brandName : ws.name,
+      workspaceName: ws.brandName && PLAN_LIMITS[ws.plan].whiteLabel ? ws.brandName : ws.name,
       email: invite.email,
       role: invite.role,
       expired: !!invite.acceptedAt || invite.expiresAt < new Date(),
