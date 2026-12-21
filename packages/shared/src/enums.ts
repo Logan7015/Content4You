@@ -65,3 +65,17 @@ export type LogoPosition = (typeof LOGO_POSITIONS)[number];
 /** Files an agency can upload for branding. */
 export const BRAND_ASSET_KINDS = ["logo", "font"] as const;
 export type BrandAssetKind = (typeof BRAND_ASSET_KINDS)[number];
+
+/** Image ad sizes: square feed post, 4:5 portrait feed post, 9:16 story/reel cover. */
+export const AD_FORMATS = ["square", "portrait", "story"] as const;
+export type AdFormat = (typeof AD_FORMATS)[number];
+
+/** Output size in pixels for each ad format. */
+export const AD_FORMAT_SIZES: Record<AdFormat, { width: number; height: number; label: string }> = {
+  square: { width: 1080, height: 1080, label: "Square 1:1" },
+  portrait: { width: 1080, height: 1350, label: "Portrait 4:5" },
+  story: { width: 1080, height: 1920, label: "Story 9:16" },
+};
+
+export const AD_STATUSES = ["pending", "rendering", "ready", "failed"] as const;
+export type AdStatus = (typeof AD_STATUSES)[number];

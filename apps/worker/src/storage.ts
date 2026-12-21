@@ -13,6 +13,9 @@ export function createStorage(env: WorkerEnv) {
   });
   const Bucket = env.S3_BUCKET;
   return {
+    async uploadBuffer(key: string, body: Buffer, contentType: string) {
+      await s3.send(new PutObjectCommand({ Bucket, Key: key, Body: body, ContentType: contentType, ContentLength: body.length }));
+    },
     /** Short-lived URL that ffmpeg/ffprobe can read from directly (no full download needed). */
     readUrl: (key: string) => getSignedUrl(s3, new GetObjectCommand({ Bucket, Key: key }), { expiresIn: 6 * 3600 }),
     async uploadFile(key: string, path: string, contentType: string) {

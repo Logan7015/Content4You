@@ -40,7 +40,7 @@ export async function getUsage(ctx: AppContext, workspaceId: string): Promise<Us
   const limits = PLAN_LIMITS[plan];
   const period = billingPeriod(row.sub);
 
-  const [[minutes], [clients], [members], [invites]] = await Promise.all([
+  const [[minutes], [clients], [members], [invites], [ads]] = await Promise.all([
     db
       .select({ sec: sql<number>`coalesce(sum(${schema.video.durationSec}), 0)` })
       .from(schema.video)
@@ -66,6 +66,10 @@ export async function getUsage(ctx: AppContext, workspaceId: string): Promise<Us
           gte(schema.workspaceInvite.expiresAt, new Date()),
         ),
       ),
+    db
+      .select({ n: count() })
+      .from(schema.ad)
+      .where(and(eq(schema.ad.workspaceId, workspaceId), gte(schema.ad.createdAt, period.start), ne(schema.ad.status, "failed"))),
   ]);
 
   const activeClients = Number(clients?.n ?? 0);
@@ -83,6 +87,8 @@ export async function getUsage(ctx: AppContext, workspaceId: string): Promise<Us
     seats: limits.seats,
     approvals: limits.approvals,
     whiteLabel: limits.whiteLabel,
+    adsUsed: Number(ads?.n ?? 0),
+    adsAllowed: limits.adsPerMonth,
   };
 }
 
@@ -117,6 +123,20 @@ export function assertFeature(usage: Usage, feature: "approvals" | "whiteLabel")
       feature === "approvals"
         ? "Client approvals are on the Pro and Agency plans."
         : "White-label branding and custom domains are on the Agency Pro plan.",
+    );
+  }
+}
+
+/** `adding` = how many ad images this request would make. */
+export function assertCanMakeAds(usage: Usage, adding: number) {
+  const used = usage.adsUsed ?? 0;
+  const allowed = usage.adsAllowed ?? 0;
+  if (used + adding > allowed) {
+    const left = Math.max(0, allowed - used);
+    throw planLimit(
+      left === 0
+        ? `You've made all ${allowed} image ads on your plan this month. Upgrade or wait until ${usage.periodEnd.slice(0, 10)}.`
+        : `That would make ${adding} ads but your plan has ${left} left this month. Pick fewer ideas or sizes, or upgrade.`,
     );
   }
 }

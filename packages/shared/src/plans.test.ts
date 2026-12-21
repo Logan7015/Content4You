@@ -20,3 +20,12 @@ describe("plan helpers", () => {
     expect(Object.entries(PLAN_LIMITS).filter(([, l]) => l.whiteLabel).map(([p]) => p)).toEqual(["agency_pro"]);
   });
 });
+
+describe("image ad allowance", () => {
+  it("grows with each plan", () => {
+    const order = ["free", "starter", "pro", "agency", "agency_pro"] as const;
+    const ads = order.map((p) => PLAN_LIMITS[p].adsPerMonth);
+    expect([...ads].sort((a, b) => a - b)).toEqual(ads);
+    expect(ads[0]).toBeGreaterThan(0);
+  });
+});

@@ -1,12 +1,13 @@
 import { Worker, type Job } from "bullmq";
 import { Redis } from "ioredis";
 import { createDb } from "@c4y/db";
-import { QUEUES, type PublishPostJob, type RegenerateShortsJob, type RenderClipJob, type VideoPipelineJob } from "@c4y/shared";
+import { QUEUES, type GenerateAdsJob, type PublishPostJob, type RegenerateShortsJob, type RenderClipJob, type VideoPipelineJob } from "@c4y/shared";
 import { loadEnv } from "./env.js";
 import { runVideoPipeline } from "./pipeline/index.js";
 import { regenerateShorts } from "./pipeline/regenerateShorts.js";
 import { renderClip } from "./pipeline/render.js";
 import { publishPost } from "./publish/index.js";
+import { generateAds } from "./ads/index.js";
 import { createStorage } from "./storage.js";
 
 const env = loadEnv();
@@ -36,6 +37,12 @@ const workers = [
     (job: Job<PublishPostJob>) => publishPost({ env, db, storage, log }, job),
     // Uploads and platform-side processing can take several minutes.
     { connection, concurrency: env.PUBLISH_CONCURRENCY, lockDuration: 10 * 60_000 },
+  ),
+  new Worker<GenerateAdsJob>(
+    QUEUES.generateAds,
+    (job: Job<GenerateAdsJob>) => generateAds({ env, db, storage, log }, job.data.batchId),
+    // Up to 6 ideas x 2 pictures, each up to a minute or two.
+    { connection, concurrency: env.WORKER_CONCURRENCY, lockDuration: 15 * 60_000 },
   ),
 ];
 

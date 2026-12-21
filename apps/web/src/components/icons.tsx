@@ -74,3 +74,9 @@ export const IconPalette = ({ className }: P) => (
 export const IconLink = ({ className }: P) => (
   <svg {...base(className)}><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" /></svg>
 );
+export const IconStore = ({ className }: P) => (
+  <svg {...base(className)}><path d="M4 9.5 5.5 4h13L20 9.5" /><path d="M4 9.5a2.7 2.7 0 0 0 5.3 0 2.7 2.7 0 0 0 5.4 0 2.7 2.7 0 0 0 5.3 0" /><path d="M5.5 12v8h13v-8M10 20v-4.5h4V20" /></svg>
+);
+export const IconImage = ({ className }: P) => (
+  <svg {...base(className)}><rect x="3" y="4" width="18" height="16" rx="2" /><circle cx="9" cy="9.5" r="1.75" /><path d="m21 16-5-5-9 9" /></svg>
+);

@@ -39,6 +39,16 @@ The API registers routes from it (`route(app, "getVideo", ...)`) and the web app
 
 Without `DEEPGRAM_API_KEY` and `ANTHROPIC_API_KEY` the worker falls back to evenly spaced clips with a centre crop and no captions, so the flow still works end to end in development.
 
+### Image ads
+
+A business (or an agency's client) fills in a **business profile** once: what it sells, who to, offers, tone, call to action, colours and logo. The **Image ads** page turns it into a batch of ready-to-post ads:
+
+1. Web calls `generateAds` with how many ideas, which sizes (square 1:1, portrait 4:5, story 9:16) and an optional focus. The API makes one `ad` row per idea per size and queues `generate-ads`.
+2. Worker (`apps/worker/src/ads`): Claude writes one concept per idea (headline, supporting line, button text, post caption, picture prompt); OpenAI's image API makes a text-free picture (one per idea and shape); `compose.ts` lays the copy, button and logo over it with sharp, so text is always spelled right and on-brand.
+3. Web polls `listAds` and shows the ads with download and copy-caption buttons.
+
+Without `OPENAI_API_KEY` the ads use a plain gradient in the business colours; without `ANTHROPIC_API_KEY` the copy comes from simple templates. The profile is also passed to clip selection so short titles and captions match the brand. Each image counts against `PLAN_LIMITS.<plan>.adsPerMonth`. Rough cost per ad image: about $0.05 (gpt-image-2, medium quality) plus a cent or two of Claude per batch.
+
 ### How the AI steps work
 
 | Step | File | What it does |
@@ -90,4 +100,5 @@ Open http://localhost:3000, sign up, upload a video. Storage console: http://loc
 | Burned-in captions, speaker-tracked reframe | Working |
 | YouTube / TikTok / Instagram posting | Built (OAuth connect, scheduling, publish worker). Needs developer apps and platform reviews: [docs/integrations-setup.md](docs/integrations-setup.md) |
 | Stripe billing | Built (Checkout, Billing Portal, webhook). Needs Stripe products and webhook: same doc |
+| Business profile + AI image ads (square, portrait, story) | Built. Pictures need `OPENAI_API_KEY`; posting image ads to socials not built yet (download for now) |
 | Agency features (clients + brand kits, team seats and roles, client approval links, white-label + custom domain, bulk upload, plan limits) | Built. Custom domains need TLS hosting set up at deploy time |

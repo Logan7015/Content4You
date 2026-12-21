@@ -130,6 +130,9 @@ importers:
       ioredis:
         specifier: ^5.0.0
         version: 5.11.1
+      sharp:
+        specifier: ^0.35.6
+        version: 0.35.6(@types/node@24.19.5)
       tsx:
         specifier: ^4.23.16
         version: 4.23.16
@@ -2839,8 +2842,7 @@ snapshots:
       '@fastify/forwarded': 3.1.2
       ipaddr.js: 2.5.0
 
-  '@img/colour@1.1.0':
-    optional: true
+  '@img/colour@1.1.0': {}
 
   '@img/sharp-darwin-arm64@0.35.6':
     optionalDependencies:
@@ -3898,7 +3900,6 @@ snapshots:
       '@img/sharp-win32-ia32': 0.35.6
       '@img/sharp-win32-x64': 0.35.6
       '@types/node': 24.19.5
-    optional: true
 
   sonic-boom@4.2.1:
     dependencies:

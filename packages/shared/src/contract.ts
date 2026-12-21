@@ -11,6 +11,8 @@
  */
 import { z } from "zod";
 import {
+  AD_FORMATS,
+  AD_STATUSES,
   APPROVAL_STATUSES,
   BRAND_ASSET_KINDS,
   CLIP_KINDS,
@@ -118,10 +120,67 @@ export const brandKitSchema = z.object({
   captionFooter: z.string().max(1000).nullable().optional(),
 });
 
+/**
+ * What a business told us about itself. Used to write image ads and to make
+ * clip titles and descriptions fit the business. Every field is optional so a
+ * half-filled profile still saves.
+ */
+export const businessProfileSchema = z.object({
+  businessName: z.string().trim().max(120).optional(),
+  /** e.g. "Dental clinic", "Coffee roaster". */
+  industry: z.string().trim().max(120).optional(),
+  /** What they sell and what makes them different. */
+  description: z.string().trim().max(2000).optional(),
+  /** Who they sell to. */
+  audience: z.string().trim().max(1000).optional(),
+  /** Products, services or current offers to promote, one per line. */
+  offers: z.string().trim().max(2000).optional(),
+  /** City or area served, if local. */
+  location: z.string().trim().max(200).optional(),
+  website: z.string().trim().max(300).optional(),
+  /** How the brand sounds, e.g. "friendly and plain-spoken". */
+  tone: z.string().trim().max(300).optional(),
+  /** Default call to action, e.g. "Book a free consult". */
+  callToAction: z.string().trim().max(80).optional(),
+  /** Hex colours, e.g. #1F6FEB. Ads use these for text panels and buttons. */
+  primaryColor: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
+  secondaryColor: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
+  /** Anything the ads must avoid or always mention. */
+  notes: z.string().trim().max(2000).optional(),
+  /**
+   * Storage key of the business logo (upload with createBrandAssetUpload).
+   * Agency clients without one fall back to their brand kit logo.
+   */
+  logoKey: z.string().nullable().optional(),
+});
+
+/** One generated image ad. */
+export const adSchema = z.object({
+  id: z.string(),
+  clientId: z.string().nullable(),
+  /** Ads made in the same Generate click share a batch id. */
+  batchId: z.string(),
+  /** Ads with the same batchId and conceptIndex are one idea in different sizes. */
+  conceptIndex: z.number().int(),
+  format: z.enum(AD_FORMATS),
+  status: z.enum(AD_STATUSES),
+  headline: z.string().nullable(),
+  body: z.string().nullable(),
+  callToAction: z.string().nullable(),
+  /** Suggested post text to go with the image. */
+  caption: z.string().nullable(),
+  /** Presigned link to the finished image (PNG). */
+  imageUrl: z.string().nullable(),
+  error: z.string().nullable(),
+  createdAt: isoDate,
+});
+
 export const clientSchema = z.object({
   id: z.string(),
   name: z.string(),
   brandKit: brandKitSchema,
+  /** The client's business details, used to make ads for them. */
+  businessProfile: businessProfileSchema.nullable().optional(),
   /** Presigned preview of brandKit.logoKey. */
   logoUrl: z.string().nullable(),
   /** Posts wait for the client to approve the clip. */
@@ -163,6 +222,9 @@ export const usageSchema = z.object({
   seats: z.number(),
   approvals: z.boolean(),
   whiteLabel: z.boolean(),
+  /** Image ads made this period. */
+  adsUsed: z.number().optional(),
+  adsAllowed: z.number().optional(),
 });
 
 export const whiteLabelSchema = brandingSchema.extend({
@@ -399,6 +461,7 @@ export const contract = {
     body: z.object({
       name: z.string().trim().min(1).max(100),
       brandKit: brandKitSchema.optional(),
+      businessProfile: businessProfileSchema.optional(),
       requireApproval: z.boolean().optional(),
     }),
     response: z.object({ client: clientSchema }),
@@ -411,6 +474,7 @@ export const contract = {
     body: z.object({
       name: z.string().trim().min(1).max(100).optional(),
       brandKit: brandKitSchema.optional(),
+      businessProfile: businessProfileSchema.optional(),
       requireApproval: z.boolean().optional(),
       /** Archived clients don't count toward the plan and can't get new uploads. */
       archived: z.boolean().optional(),
@@ -668,6 +732,63 @@ export const contract = {
     response: z.object({ url: z.string() }),
   }),
 
+  // --- Business profile and image ads ---
+
+  /** The workspace's own business details (agency clients keep theirs on the client). */
+  getBusinessProfile: endpoint({
+    method: "GET",
+    path: "/api/business-profile",
+    /** logoUrl: presigned preview of profile.logoKey. */
+    response: z.object({ profile: businessProfileSchema.nullable(), logoUrl: z.string().nullable() }),
+  }),
+
+  updateBusinessProfile: endpoint({
+    method: "PATCH",
+    path: "/api/business-profile",
+    body: z.object({ profile: businessProfileSchema }),
+    response: z.object({ profile: businessProfileSchema }),
+  }),
+
+  /** Ads for the workspace, newest first. Filter by client in the browser. */
+  listAds: endpoint({
+    method: "GET",
+    path: "/api/ads",
+    response: z.object({ ads: z.array(adSchema) }),
+  }),
+
+  /**
+   * Makes `count` ad ideas from the business profile, each rendered in every
+   * requested format. Returns the new ads as pending; poll listAds.
+   * 400 no_profile when the business (or client) has no profile yet.
+   */
+  generateAds: endpoint({
+    method: "POST",
+    path: "/api/ads",
+    body: z.object({
+      /** Make ads for this agency client. Absent = the workspace's own business. */
+      clientId: z.string().optional(),
+      count: z.number().int().min(1).max(6).default(3),
+      formats: z.array(z.enum(AD_FORMATS)).min(1).max(3),
+      /** Optional focus for this batch, e.g. "Black Friday 20% off". */
+      brief: z.string().trim().max(500).optional(),
+    }),
+    response: z.object({ ads: z.array(adSchema) }),
+  }),
+
+  deleteAd: endpoint({
+    method: "DELETE",
+    path: "/api/ads/:id",
+    params: idParams,
+    response: z.object({ ok: z.literal(true) }),
+  }),
+
+  getAdDownload: endpoint({
+    method: "GET",
+    path: "/api/ads/:id/download",
+    params: idParams,
+    response: z.object({ url: z.string() }),
+  }),
+
   // --- Social posting (owned by the integrations thread) ---
 
   listSocialAccounts: endpoint({
@@ -784,6 +905,8 @@ export type TikTokCreatorInfo = z.infer<typeof tiktokCreatorInfoSchema>;
 export type User = z.infer<typeof userSchema>;
 export type Branding = z.infer<typeof brandingSchema>;
 export type BrandKit = z.infer<typeof brandKitSchema>;
+export type BusinessProfile = z.infer<typeof businessProfileSchema>;
+export type Ad = z.infer<typeof adSchema>;
 export type ClientBrand = z.infer<typeof clientSchema>;
 export type Member = z.infer<typeof memberSchema>;
 export type Invite = z.infer<typeof inviteSchema>;

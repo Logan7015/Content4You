@@ -49,6 +49,8 @@ export async function selectClips(opts: {
   log: (msg: string) => void;
   /** Target short length in seconds (uploader slider); default SHORT_LENGTH.defaultSec. */
   shortClipSec?: number;
+  /** The business profile as text (ads/copy.ts profileToText), so titles and captions fit the brand. */
+  businessContext?: string | null;
 }): Promise<ClipCandidate[]> {
   const { env, durationSec, segments, videoTitle, log } = opts;
   const length = shortLengthWindow(opts.shortClipSec);
@@ -67,6 +69,9 @@ export async function selectClips(opts: {
         {
           role: "user",
           content: [
+            ...(opts.businessContext
+              ? ["About the business this content is for (match its tone in titles and captions, and use its call to action or website where it fits):", opts.businessContext, ""]
+              : []),
             `Video title: ${videoTitle}`,
             `Duration: ${fmt(durationSec)}`,
             `Pick up to ${targets.shorts} shorts and exactly ${targets.longEdits} long-form edit(s).`,
