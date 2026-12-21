@@ -19,6 +19,20 @@ import { WEBHOOK_EVENTS, type PaidPlan } from "./billing.js";
 const SAAS_TAX_CODE = "txcd_10103001";
 const CURRENCY = "usd";
 
+/**
+ * Fixed rand prices for South African customers, VAT included, so checkout shows a
+ * whole number instead of a converted amount like R614.93. Rounded up from the
+ * USD price at R18.44/$ plus 15% VAT (Logan, 2026-12-21). Customers in other
+ * countries still pay in USD (or Stripe's converted local price).
+ */
+const ZAR_INCL_VAT: Record<string, number> = {
+  starter: 615,
+  pro: 1676,
+  agency: 10581,
+  agency_pro: 21184,
+  extra_client: 1273,
+};
+
 const PLAN_NAMES: Record<PaidPlan, string> = {
   starter: "Content4You Starter",
   pro: "Content4You Pro",
@@ -40,6 +54,17 @@ interface CatalogItem {
   amountUsd: number;
   envVar: string;
 }
+
+const zarOptions = (item: CatalogItem): Stripe.PriceCreateParams["currency_options"] => {
+  const zar = ZAR_INCL_VAT[item.key];
+  return zar ? { zar: { unit_amount: zar * 100, tax_behavior: "inclusive" } } : undefined;
+};
+
+const zarMatches = (price: Stripe.Price, item: CatalogItem) => {
+  const want = ZAR_INCL_VAT[item.key];
+  const have = price.currency_options?.zar;
+  return want ? have?.unit_amount === want * 100 && have.tax_behavior === "inclusive" : true;
+};
 
 function catalog(): CatalogItem[] {
   const plans: CatalogItem[] = (Object.keys(PLAN_PRICES) as PaidPlan[]).map((plan) => ({
@@ -67,11 +92,28 @@ function catalog(): CatalogItem[] {
 /** Finds the price by lookup key, or creates it (moving the lookup key if the amount changed). */
 async function ensurePrice(stripe: Stripe, item: CatalogItem): Promise<Stripe.Price> {
   const amount = Math.round(item.amountUsd * 100);
-  const { data } = await stripe.prices.list({ lookup_keys: [item.lookupKey], active: true, expand: ["data.product"] });
+  const { data } = await stripe.prices.list({
+    lookup_keys: [item.lookupKey],
+    active: true,
+    expand: ["data.product", "data.currency_options"],
+  });
   const existing = data[0];
+  const zarLabel = ZAR_INCL_VAT[item.key] ? `, R${ZAR_INCL_VAT[item.key]} incl. VAT` : "";
   if (existing && existing.unit_amount === amount && existing.currency === CURRENCY) {
-    console.log(`  = ${item.name}: ${existing.id} ($${item.amountUsd}/mo)`);
-    return existing;
+    if (zarMatches(existing, item)) {
+      console.log(`  = ${item.name}: ${existing.id} ($${item.amountUsd}${zarLabel}/mo)`);
+      return existing;
+    }
+    // Same USD amount, rand amount missing or changed: update the price in place.
+    try {
+      const updated = await stripe.prices.update(existing.id, { currency_options: zarOptions(item) });
+      console.log(`  ~ ${item.name}: ${existing.id} (rand price set${zarLabel})`);
+      return updated;
+    } catch (err) {
+      // Stripe can refuse to change a currency option that is already in use; make a new price instead.
+      const msg = err instanceof Error ? err.message : String(err);
+      console.log(`  ! ${item.name}: couldn't update the rand price (${msg}); creating a new price`);
+    }
   }
 
   let productId = existing ? (typeof existing.product === "string" ? existing.product : existing.product.id) : null;
@@ -90,12 +132,13 @@ async function ensurePrice(stripe: Stripe, item: CatalogItem): Promise<Stripe.Pr
     unit_amount: amount,
     recurring: { interval: "month" },
     tax_behavior: "exclusive",
+    currency_options: zarOptions(item),
     lookup_key: item.lookupKey,
     transfer_lookup_key: true,
     metadata: { c4y_item: item.key },
   });
   if (existing) await stripe.prices.update(existing.id, { active: false });
-  console.log(`  + ${item.name}: ${price.id} ($${item.amountUsd}/mo)${existing ? ` (replaces ${existing.id})` : ""}`);
+  console.log(`  + ${item.name}: ${price.id} ($${item.amountUsd}${zarLabel}/mo)${existing ? ` (replaces ${existing.id})` : ""}`);
   return price;
 }
 
