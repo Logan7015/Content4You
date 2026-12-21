@@ -6,6 +6,7 @@
  *  - GET  /api/social-accounts/callback/:platform  (the platforms redirect the browser here)
  *  - POST /api/billing/webhook                      (Stripe calls this server-to-server, raw body)
  */
+import { randomInt } from "node:crypto";
 import type { FastifyInstance, FastifyReply } from "fastify";
 import type Stripe from "stripe";
 import { and, decryptToken, desc, encryptToken, eq, inArray, parseTokenKey, schema } from "@c4y/db";
@@ -13,7 +14,14 @@ import { PLAN_LIMITS, PLATFORMS, QUEUES, type Platform } from "@c4y/shared";
 import { requireUser, type AppContext } from "../context.js";
 import { HttpError, notFound, route } from "../lib/http.js";
 import { clipNeedsApproval } from "../approvals.js";
-import { createStripe, priceForPlan, syncExtraClients, syncSubscription, hasPaidAccess } from "../integrations/billing.js";
+import {
+  createStripe,
+  hasPaidAccess,
+  priceForPlan,
+  subscriptionIdForEvent,
+  syncExtraClients,
+  syncSubscription,
+} from "../integrations/billing.js";
 import { getUsage } from "../limits.js";
 import { createState, verifyState } from "../integrations/oauthState.js";
 import { ProviderError } from "../integrations/http.js";
@@ -324,6 +332,13 @@ export function integrationRoutes(app: FastifyInstance, ctx: AppContext) {
       client_reference_id: workspaceId,
       line_items: lineItems,
       allow_promotion_codes: true,
+      // Agencies need their VAT/tax number and company name on invoices.
+      tax_id_collection: { enabled: true },
+      billing_address_collection: env.STRIPE_AUTOMATIC_TAX ? "required" : "auto",
+      customer_update: { name: "auto", address: "auto" },
+      ...(env.STRIPE_AUTOMATIC_TAX ? { automatic_tax: { enabled: true } } : {}),
+      // Tags sessions so this flow can be told apart in the Dashboard.
+      integration_identifier: `c4y-subscribe-${randomLetters(8)}`,
       metadata: { workspaceId },
       subscription_data: {
         metadata: { workspaceId },
@@ -348,6 +363,7 @@ export function integrationRoutes(app: FastifyInstance, ctx: AppContext) {
     const session = await stripe.billingPortal.sessions.create({
       customer: sub.customerId,
       return_url: `${env.WEB_URL}${BILLING_PAGE}`,
+      ...(env.STRIPE_PORTAL_CONFIGURATION ? { configuration: env.STRIPE_PORTAL_CONFIGURATION } : {}),
     });
     return { url: session.url };
   });
@@ -371,26 +387,15 @@ export function integrationRoutes(app: FastifyInstance, ctx: AppContext) {
   });
 
   async function handleStripeEvent(event: Stripe.Event) {
-    let subscriptionId: string | null = null;
+    if (!stripe) return;
     switch (event.type) {
-      case "checkout.session.completed": {
-        const s = event.data.object;
-        if (s.mode === "subscription" && s.subscription) {
-          subscriptionId = typeof s.subscription === "string" ? s.subscription : s.subscription.id;
-        }
-        break;
-      }
-      case "customer.subscription.created":
-      case "customer.subscription.updated":
-      case "customer.subscription.deleted":
-      case "customer.subscription.paused":
-      case "customer.subscription.resumed":
-        subscriptionId = event.data.object.id;
-        break;
-      default:
-        return;
+      case "charge.dispute.created":
+      case "charge.refunded":
+      case "radar.early_fraud_warning.created":
+        return logMoneyAtRisk(stripe, event);
     }
-    if (!subscriptionId || !stripe) return;
+    const subscriptionId = subscriptionIdForEvent(event);
+    if (!subscriptionId) return;
     // Always re-read: events can arrive out of order or be retried.
     const sub = await stripe.subscriptions.retrieve(subscriptionId);
     const workspaceId = await syncSubscription(db, env, sub);
@@ -398,7 +403,39 @@ export function integrationRoutes(app: FastifyInstance, ctx: AppContext) {
     // After a plan change (e.g. leaving Agency), add or drop the extra-client item to match.
     else await syncExtraClients(db, env, stripe, workspaceId).catch((err) => app.log.error({ err }, "extra client sync failed"));
   }
+
+  /**
+   * Disputes, refunds and early fraud warnings. Nothing is refunded or cancelled
+   * automatically; the event is logged with the workspace so the owner can act in
+   * the Stripe Dashboard. Resolved through charge -> customer -> our subscription row.
+   */
+  async function logMoneyAtRisk(stripe: Stripe, event: Stripe.Event) {
+    const obj = event.data.object as { charge?: string | Stripe.Charge; object: string; id: string };
+    const charge =
+      obj.object === "charge"
+        ? (obj as unknown as Stripe.Charge)
+        : typeof obj.charge === "string"
+          ? await stripe.charges.retrieve(obj.charge)
+          : obj.charge;
+    const customerId = typeof charge?.customer === "string" ? charge.customer : charge?.customer?.id;
+    const [row] = customerId
+      ? await db
+          .select({ workspaceId: schema.subscription.workspaceId, subscriptionId: schema.subscription.stripeSubscriptionId })
+          .from(schema.subscription)
+          .where(eq(schema.subscription.stripeCustomerId, customerId))
+      : [];
+    const log = event.type === "charge.refunded" ? app.log.info.bind(app.log) : app.log.error.bind(app.log);
+    log(
+      { stripeEvent: event.type, objectId: obj.id, chargeId: charge?.id, customerId, ...row },
+      event.type === "charge.refunded"
+        ? "Stripe refund recorded"
+        : "Stripe payment at risk: review in the Stripe Dashboard (consider refunding and cancelling on a fraud warning)",
+    );
+  }
 }
+
+const LETTERS = "abcdefghijklmnopqrstuvwxyz";
+const randomLetters = (n: number) => Array.from({ length: n }, () => LETTERS[randomInt(LETTERS.length)]).join("");
 
 function serializePost(post: typeof schema.scheduledPost.$inferSelect, platform: Platform) {
   return {

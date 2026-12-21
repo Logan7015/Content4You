@@ -54,17 +54,20 @@ Customers need an Instagram **professional account** (Business or Creator, free 
 
 ## Stripe billing
 
-1. Create a [Stripe](https://dashboard.stripe.com) account. Use **test mode** first.
-2. **Product catalogue**: create four products (Starter, Pro, Agency, Agency Pro) each with a recurring monthly price. Copy each price id (`price_...`) into `STRIPE_PRICE_STARTER`, `STRIPE_PRICE_PRO`, `STRIPE_PRICE_AGENCY`, `STRIPE_PRICE_AGENCY_PRO`. The amounts must match `PLAN_PRICES` in `packages/shared/src/plans.ts` (shown on the pricing page): $29 / $79 / $499 / $999 per month (launch pricing, set 2026-12-17).
-   For the two agency plans also create an **"Extra client"** recurring monthly price ($60, per unit; shared by both) and put its id in `STRIPE_PRICE_AGENCY_EXTRA_CLIENT`. The app keeps that line item's quantity equal to the number of active clients above the plan's included number (5 on Agency, 15 on Agency Pro), so Stripe prorates when agencies add or archive clients.
-3. **Developers > API keys**: copy the secret key into `STRIPE_SECRET_KEY`.
-4. **Developers > Webhooks > Add endpoint**: URL `https://<your-domain>/api/billing/webhook`, events:
-   `checkout.session.completed`, `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`, `customer.subscription.paused`, `customer.subscription.resumed`.
-   Copy the signing secret into `STRIPE_WEBHOOK_SECRET`.
-   Locally: `stripe listen --forward-to localhost:4000/api/billing/webhook` and use the secret it prints.
-5. **Settings > Billing > Customer portal**: turn on cancelling, updating payment methods, and switching between your three prices.
+Stripe Checkout (subscription mode) + the Stripe Billing Portal, kept in sync by a webhook. Do everything in a **sandbox** first, then repeat in live mode.
+
+1. In the [Stripe Dashboard](https://dashboard.stripe.com), create a sandbox (or use test mode). Turn on two-factor sign-in with an authenticator app or passkey, not SMS.
+2. **Setup key.** Developers > API keys: use the sandbox secret key once for the setup script. Put it in the repo-root `.env` as `STRIPE_SECRET_KEY`.
+3. **Run the setup script:** `pnpm --filter @c4y/api stripe:setup`. It creates one product per plan (Starter, Pro, Agency, Agency Pro) plus "Extra client", each with a monthly USD price matching `PLAN_PRICES` in `packages/shared/src/plans.ts`, tax code "SaaS - business use" and tax-exclusive pricing. It also creates the Billing Portal configuration (plan switching, cancel at period end, card and tax ID updates, invoices). It prints the env vars to paste into `.env`. Run it again after changing a price in `plans.ts`: it makes a new price, moves the lookup key and archives the old one (existing subscribers stay on their old price until moved).
+4. **Webhook.** Locally: `stripe listen --forward-to localhost:4000/api/billing/webhook --events <the list below>` and use the `whsec_` it prints. In production: `pnpm --filter @c4y/api stripe:setup --webhook-url https://<your-domain>/api/billing/webhook` creates the endpoint with the right events and prints its signing secret. The events (`WEBHOOK_EVENTS` in `apps/api/src/integrations/billing.ts`):
+   `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`, `customer.subscription.created/updated/deleted/paused/resumed`, `invoice.paid`, `invoice.payment_failed`, `charge.dispute.created`, `charge.refunded`, `radar.early_fraud_warning.created`.
+   The webhook is required: renewals, failed cards and cancellations only reach the app through it.
+5. **App key (least privilege).** Developers > API keys > Create restricted key, with write access to *Customers*, *Checkout Sessions*, *Subscriptions* and *Customer portal*, and read access to *Charges*. Put that `rk_...` key in `STRIPE_SECRET_KEY` for the running app (the full-access key is only for the setup script). In production keep keys in the host's secret store, not in a committed file.
 6. Optional: `STRIPE_TRIAL_DAYS=7` for a free trial.
-7. Before taking real money: activate the account (business details, bank account, tax settings), then repeat steps 2-4 in live mode with live keys.
+7. **Tax.** Checkout always collects the customer's tax ID and company name (agencies need them on invoices). Stripe Tax is off until you set `STRIPE_AUTOMATIC_TAX=true`. Before turning it on: set your origin address in Settings > Tax, add a registration for each place you must collect tax (for a South African company: VAT once you pass the registration threshold, and any foreign registrations your accountant advises), and check a test checkout shows tax. Without an active registration Stripe collects nothing and shows no error.
+8. **Go live:** activate the account (business details, bank account), then repeat steps 2-5 with live keys. Disputes and early fraud warnings are logged by the API (`Stripe payment at risk`) and emailed by Stripe; nothing is refunded automatically, so check the Dashboard when one arrives.
+
+Known limit: the Billing Portal can't switch plans on a subscription with more than one item, so an agency that is paying for extra clients changes plan through support (or by archiving clients first).
 
 ## How it works
 

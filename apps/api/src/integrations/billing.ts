@@ -13,7 +13,54 @@ import type { Env } from "../env.js";
 export type PaidPlan = Exclude<Plan, "free">;
 
 export function createStripe(env: Env): Stripe | null {
-  return env.STRIPE_SECRET_KEY ? new Stripe(env.STRIPE_SECRET_KEY) : null;
+  return env.STRIPE_SECRET_KEY
+    ? new Stripe(env.STRIPE_SECRET_KEY, { appInfo: { name: "Content4You" }, maxNetworkRetries: 2 })
+    : null;
+}
+
+/**
+ * Webhook events the app acts on. Subscribe the Stripe webhook endpoint to exactly
+ * these (the setup script does this). Anything else is acknowledged and ignored.
+ */
+export const WEBHOOK_EVENTS = [
+  // Subscription lifecycle: re-sync the subscription into our tables.
+  "checkout.session.completed",
+  "checkout.session.async_payment_succeeded",
+  "checkout.session.async_payment_failed",
+  "customer.subscription.created",
+  "customer.subscription.updated",
+  "customer.subscription.deleted",
+  "customer.subscription.paused",
+  "customer.subscription.resumed",
+  "invoice.paid",
+  "invoice.payment_failed",
+  // Money at risk: logged with the workspace so someone can act (refund, cancel, submit evidence).
+  "charge.dispute.created",
+  "charge.refunded",
+  "radar.early_fraud_warning.created",
+] as const satisfies readonly Stripe.Event.Type[];
+
+/** The subscription a lifecycle event is about, or null if the event isn't about one. */
+export function subscriptionIdForEvent(event: Stripe.Event): string | null {
+  const id = (ref: string | { id: string } | null | undefined) => (ref == null ? null : typeof ref === "string" ? ref : ref.id);
+  switch (event.type) {
+    case "checkout.session.completed":
+    case "checkout.session.async_payment_succeeded":
+    case "checkout.session.async_payment_failed":
+      return event.data.object.mode === "subscription" ? id(event.data.object.subscription) : null;
+    case "customer.subscription.created":
+    case "customer.subscription.updated":
+    case "customer.subscription.deleted":
+    case "customer.subscription.paused":
+    case "customer.subscription.resumed":
+      return event.data.object.id;
+    case "invoice.paid":
+    case "invoice.payment_failed":
+      // Since API 2025-03-31 the subscription lives under invoice.parent.
+      return id(event.data.object.parent?.subscription_details?.subscription);
+    default:
+      return null;
+  }
 }
 
 export function priceForPlan(env: Env, plan: PaidPlan): string | undefined {
