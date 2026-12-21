@@ -3,6 +3,7 @@ import type { WorkerEnv } from "../env.js";
 import type { Storage } from "../storage.js";
 import { loadBrandKit, renderClip } from "./render.js";
 import { selectClips, type ClipCandidate } from "./selectClips.js";
+import { businessContext } from "../business.js";
 import type { Range } from "./timeline.js";
 
 type Deps = { env: WorkerEnv; db: Db; storage: Storage; log: (msg: string) => void };
@@ -27,6 +28,7 @@ export async function regenerateShorts(deps: Deps, videoId: string, shortClipSec
       durationSec: video.durationSec ?? 0,
       segments: transcript?.segments ?? null,
       videoTitle: video.title,
+      businessContext: await businessContext(db, video.workspaceId, video.clientId),
       log,
       shortClipSec,
     });

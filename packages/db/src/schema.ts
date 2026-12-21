@@ -21,6 +21,8 @@ import {
   uniqueIndex,
 } from "drizzle-orm/pg-core";
 import {
+  AD_FORMATS,
+  AD_STATUSES,
   APPROVAL_STATUSES,
   CLIP_KINDS,
   CLIP_STATUSES,
@@ -31,6 +33,7 @@ import {
   VIDEO_STATUSES,
   WORKSPACE_ROLES,
   type BrandKit,
+  type BusinessProfile,
   type CaptionStyle,
   type TikTokPostOptions,
   type TranscriptSegment,
@@ -58,6 +61,8 @@ export const plan = pgEnum("plan", PLANS);
 export const subscriptionStatus = pgEnum("subscription_status", SUBSCRIPTION_STATUSES);
 export const workspaceRole = pgEnum("workspace_role", WORKSPACE_ROLES);
 export const approvalStatus = pgEnum("approval_status", APPROVAL_STATUSES);
+export const adFormat = pgEnum("ad_format", AD_FORMATS);
+export const adStatus = pgEnum("ad_status", AD_STATUSES);
 
 // ---------- Auth (tables required by Better Auth; keep column names) ----------
 
@@ -135,6 +140,8 @@ export const workspace = pgTable("workspace", {
   /** e.g. clips.agency.com, lowercase. Only served once customDomainVerifiedAt is set. */
   customDomain: text("custom_domain").unique(),
   customDomainVerifiedAt: timestamp("custom_domain_verified_at", { withTimezone: true }),
+  /** The workspace's own business details, used to make ads. Agency clients keep theirs on `client`. */
+  businessProfile: jsonb("business_profile").$type<BusinessProfile>(),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 });
@@ -170,6 +177,8 @@ export const client = pgTable(
       .references(() => workspace.id, { onDelete: "cascade" }),
     name: text("name").notNull(),
     brandKit: jsonb("brand_kit").$type<BrandKit>().notNull().default({} as BrandKit),
+    /** The client's business details, used to make ads for them. */
+    businessProfile: jsonb("business_profile").$type<BusinessProfile>(),
     requireApproval: boolean("require_approval").notNull().default(true),
     /** Bumped to invalidate the client's review link. */
     reviewLinkVersion: integer("review_link_version").notNull().default(1),
@@ -352,4 +361,41 @@ export const scheduledPost = pgTable(
     index("scheduled_post_due_idx").on(t.status, t.scheduledFor),
     index("scheduled_post_workspace_idx").on(t.workspaceId),
   ],
+);
+
+// ---------- Image ads ----------
+
+/**
+ * One generated image ad in one format. Claude writes the copy from the
+ * business profile, an image model makes the picture, and the worker lays the
+ * text, button and logo over it.
+ */
+export const ad = pgTable(
+  "ad",
+  {
+    id: id(),
+    workspaceId: text("workspace_id")
+      .notNull()
+      .references(() => workspace.id, { onDelete: "cascade" }),
+    clientId: text("client_id").references(() => client.id, { onDelete: "set null" }),
+    createdById: text("created_by_id").references(() => user.id, { onDelete: "set null" }),
+    /** Ads from the same Generate click. Ads with the same batchId and conceptIndex share copy and picture. */
+    batchId: text("batch_id").notNull(),
+    conceptIndex: integer("concept_index").notNull().default(0),
+    format: adFormat("format").notNull(),
+    status: adStatus("status").notNull().default("pending"),
+    /** What the user asked this batch to focus on. */
+    brief: text("brief"),
+    headline: text("headline"),
+    body: text("body"),
+    callToAction: text("call_to_action"),
+    caption: text("caption"),
+    /** Prompt sent to the image model; kept for tuning. */
+    imagePrompt: text("image_prompt"),
+    outputKey: text("output_key"),
+    error: text("error"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index("ad_workspace_idx").on(t.workspaceId, t.createdAt), index("ad_batch_idx").on(t.batchId)],
 );

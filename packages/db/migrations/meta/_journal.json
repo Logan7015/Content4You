@@ -36,6 +36,13 @@
       "when": 1797519489955,
       "tag": "0004_agency_pro_plan",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797848964071,
+      "tag": "0005_business_profile_and_ads",
+      "breakpoints": true
     }
   ]
 }

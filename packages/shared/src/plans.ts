@@ -20,6 +20,8 @@ export interface PlanLimits {
   minutesPerMonth: number;
   /** Extra minutes per month for each billed extra client. */
   minutesPerExtraClient: number;
+  /** Image ads generated per billing period (each format counts as one). */
+  adsPerMonth: number;
   /** Clients sign off on clips before they post. */
   approvals: boolean;
   /** Agency logo, colours and custom domain instead of Content4You branding. */
@@ -33,6 +35,7 @@ export const PLAN_LIMITS: Record<Plan, PlanLimits> = {
     seats: 1,
     minutesPerMonth: 30,
     minutesPerExtraClient: 0,
+    adsPerMonth: 9,
     approvals: false,
     whiteLabel: false,
   },
@@ -42,6 +45,7 @@ export const PLAN_LIMITS: Record<Plan, PlanLimits> = {
     seats: 2,
     minutesPerMonth: 240,
     minutesPerExtraClient: 0,
+    adsPerMonth: 60,
     approvals: false,
     whiteLabel: false,
   },
@@ -51,6 +55,7 @@ export const PLAN_LIMITS: Record<Plan, PlanLimits> = {
     seats: 5,
     minutesPerMonth: 900,
     minutesPerExtraClient: 0,
+    adsPerMonth: 240,
     approvals: true,
     whiteLabel: false,
   },
@@ -60,6 +65,7 @@ export const PLAN_LIMITS: Record<Plan, PlanLimits> = {
     seats: 25,
     minutesPerMonth: 3000,
     minutesPerExtraClient: 300,
+    adsPerMonth: 1000,
     approvals: true,
     whiteLabel: false,
   },
@@ -69,6 +75,7 @@ export const PLAN_LIMITS: Record<Plan, PlanLimits> = {
     seats: 50,
     minutesPerMonth: 9000,
     minutesPerExtraClient: 300,
+    adsPerMonth: 3000,
     approvals: true,
     whiteLabel: true,
   },

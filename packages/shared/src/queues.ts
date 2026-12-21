@@ -11,6 +11,8 @@ export const QUEUES = {
   renderClip: "render-clip",
   /** Publish one scheduled post to a social platform. */
   publishPost: "publish-post",
+  /** Write and render one batch of image ads from a business profile. */
+  generateAds: "generate-ads",
 } as const;
 
 export interface VideoPipelineJob {
@@ -29,11 +31,16 @@ export interface PublishPostJob {
   postId: string;
 }
 
+export interface GenerateAdsJob {
+  batchId: string;
+}
+
 export type JobPayloads = {
   [QUEUES.videoPipeline]: VideoPipelineJob;
   [QUEUES.regenerateShorts]: RegenerateShortsJob;
   [QUEUES.renderClip]: RenderClipJob;
   [QUEUES.publishPost]: PublishPostJob;
+  [QUEUES.generateAds]: GenerateAdsJob;
 };
 
 /** Object storage key layout. Keep all key building here. */
@@ -48,4 +55,5 @@ export const storageKeys = {
   brandAsset: (workspaceId: string, assetId: string, filename: string) =>
     `workspaces/${workspaceId}/brand/${assetId}-${filename.replace(/[^\w.\-]/g, "_").slice(-80)}`,
   brandAssetPrefix: (workspaceId: string) => `workspaces/${workspaceId}/brand/`,
+  ad: (workspaceId: string, adId: string) => `workspaces/${workspaceId}/ads/${adId}.png`,
 };

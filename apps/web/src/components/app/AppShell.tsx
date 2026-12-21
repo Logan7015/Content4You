@@ -10,10 +10,12 @@ import {
   IconBadgeCheck,
   IconBriefcase,
   IconCalendar,
+  IconImage,
   IconLogout,
   IconMenu,
   IconPalette,
   IconSettings,
+  IconStore,
   IconUsers,
   IconVideo,
 } from "@/components/icons";
@@ -50,6 +52,8 @@ export function useClients(): ClientsState {
 
 const NAV = [
   { href: "/dashboard", label: "Videos", icon: IconVideo, match: ["/dashboard", "/videos"] },
+  { href: "/ads", label: "Image ads", icon: IconImage, match: ["/ads"] },
+  { href: "/business", label: "Business profile", icon: IconStore, match: ["/business"] },
   { href: "/approvals", label: "Approvals", icon: IconBadgeCheck, match: ["/approvals"] },
   { href: "/schedule", label: "Schedule", icon: IconCalendar, match: ["/schedule"] },
   { href: "/clients", label: "Clients", icon: IconBriefcase, match: ["/clients"] },

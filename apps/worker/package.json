@@ -17,6 +17,7 @@
     "@c4y/shared": "workspace:*",
     "bullmq": "^6.7.15",
     "ioredis": "^5.0.0",
+    "sharp": "^0.35.6",
     "tsx": "^4.23.16",
     "zod": "^4.6.7"
   },

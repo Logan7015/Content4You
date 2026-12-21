@@ -8,7 +8,7 @@
 import { resolveCname, resolveTxt } from "node:dns/promises";
 import type { FastifyInstance, FastifyReply } from "fastify";
 import { and, asc, desc, eq, gte, inArray, isNull, ne, schema } from "@c4y/db";
-import { PLAN_LIMITS, brandKitSchema, storageKeys, type BrandKit } from "@c4y/shared";
+import { PLAN_LIMITS, brandKitSchema, storageKeys, type BrandKit, type BusinessProfile } from "@c4y/shared";
 import { decideClip } from "../approvals.js";
 import { appOrigin, normalizeHost, toBranding, workspaceByHost } from "../branding.js";
 import {
@@ -306,6 +306,11 @@ export function agencyRoutes(app: FastifyInstance, ctx: AppContext) {
     return brandKitSchema.parse(kit);
   };
 
+  const validateProfile = (workspaceId: string, profile: BusinessProfile) => {
+    assertOwnAsset(workspaceId, profile.logoKey);
+    return profile;
+  };
+
   route(app, "listClients", async (_i, req) => {
     const { workspaceId } = await requireUser(ctx, req);
     const rows = await db
@@ -326,6 +331,7 @@ export function agencyRoutes(app: FastifyInstance, ctx: AppContext) {
         workspaceId: me.workspaceId,
         name: body.name,
         brandKit: validateKit(me.workspaceId, body.brandKit ?? brandKitSchema.parse({})),
+        businessProfile: body.businessProfile ? validateProfile(me.workspaceId, body.businessProfile) : null,
         ...(body.requireApproval !== undefined ? { requireApproval: body.requireApproval } : {}),
       })
       .returning();
@@ -345,6 +351,7 @@ export function agencyRoutes(app: FastifyInstance, ctx: AppContext) {
       .set({
         ...(body.name !== undefined ? { name: body.name } : {}),
         ...(body.brandKit !== undefined ? { brandKit: validateKit(me.workspaceId, body.brandKit) } : {}),
+        ...(body.businessProfile !== undefined ? { businessProfile: validateProfile(me.workspaceId, body.businessProfile) } : {}),
         ...(body.requireApproval !== undefined ? { requireApproval: body.requireApproval } : {}),
         ...(body.archived !== undefined ? { archivedAt: body.archived ? (existing.archivedAt ?? new Date()) : null } : {}),
       })

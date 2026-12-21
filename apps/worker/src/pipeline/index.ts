@@ -5,6 +5,7 @@ import { probe } from "../ffmpeg.js";
 import type { Storage } from "../storage.js";
 import { loadBrandKit, renderClip } from "./render.js";
 import { selectClips } from "./selectClips.js";
+import { businessContext } from "../business.js";
 import { transcribe } from "./transcribe.js";
 
 type Deps = { env: WorkerEnv; db: Db; storage: Storage; log: (msg: string) => void };
@@ -47,6 +48,7 @@ export async function runVideoPipeline(deps: Deps, videoId: string, opts: { shor
       durationSec: meta.durationSec,
       segments: t?.segments ?? null,
       videoTitle: video.title,
+      businessContext: await businessContext(db, video.workspaceId, video.clientId),
       log,
     });
     // An agency client's brand kit sets the caption look of every new clip.
