@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type Stripe from "stripe";
 import type { Env } from "../env.js";
-import { hasPaidAccess, mapStatus, periodEnd, planForPrice, priceForPlan } from "./billing.js";
+import { hasPaidAccess, mapStatus, periodEnd, planForPrice, priceForPlan, subscriptionIdForEvent } from "./billing.js";
 import { createState, verifyState } from "./oauthState.js";
 import { providers, redirectUriFor } from "./providers.js";
 
@@ -89,5 +89,16 @@ describe("billing", () => {
   it("reads the period end from subscription items", () => {
     const sub = { items: { data: [{ current_period_end: 1_800_000_000 }] } } as unknown as Stripe.Subscription;
     expect(periodEnd(sub)?.toISOString()).toBe(new Date(1_800_000_000_000).toISOString());
+  });
+
+  it("finds the subscription an event is about", () => {
+    const ev = (type: string, object: object) => ({ type, data: { object } }) as unknown as Stripe.Event;
+    expect(subscriptionIdForEvent(ev("checkout.session.completed", { mode: "subscription", subscription: "sub_1" }))).toBe("sub_1");
+    expect(subscriptionIdForEvent(ev("checkout.session.async_payment_succeeded", { mode: "subscription", subscription: { id: "sub_2" } }))).toBe("sub_2");
+    expect(subscriptionIdForEvent(ev("checkout.session.completed", { mode: "payment", subscription: null }))).toBeNull();
+    expect(subscriptionIdForEvent(ev("customer.subscription.updated", { id: "sub_3" }))).toBe("sub_3");
+    expect(subscriptionIdForEvent(ev("invoice.payment_failed", { parent: { subscription_details: { subscription: "sub_4" } } }))).toBe("sub_4");
+    expect(subscriptionIdForEvent(ev("invoice.paid", { parent: null }))).toBeNull();
+    expect(subscriptionIdForEvent(ev("charge.refunded", { id: "ch_1" }))).toBeNull();
   });
 });

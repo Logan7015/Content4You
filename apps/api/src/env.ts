@@ -44,6 +44,16 @@ const schema = z.object({
   CUSTOM_DOMAIN_CNAME_TARGET: z.string().optional(),
   /** Free trial length for new subscriptions; 0 disables trials. */
   STRIPE_TRIAL_DAYS: z.coerce.number().int().nonnegative().default(0),
+  /**
+   * Turn on Stripe Tax in Checkout. Only set this once Stripe Tax is set up with an
+   * active registration: before that Stripe silently collects no tax.
+   */
+  STRIPE_AUTOMATIC_TAX: z
+    .enum(["true", "false", ""])
+    .optional()
+    .transform((v) => v === "true"),
+  /** Billing Portal configuration (bpc_...) made by `pnpm stripe:setup`. Empty = the account's default. */
+  STRIPE_PORTAL_CONFIGURATION: z.string().optional(),
 });
 
 export type Env = z.infer<typeof schema>;
