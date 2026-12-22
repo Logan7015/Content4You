@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { AD_FORMATS, AD_FORMAT_SIZES, type Ad, type AdFormat, type BusinessProfile, type Usage } from "@c4y/shared";
+import { AD_FORMATS, AD_FORMAT_SIZES, hasPlan, type Ad, type AdFormat, type BusinessProfile, type Usage } from "@c4y/shared";
 import { api, ApiError } from "@/lib/api";
 import { copyText } from "@/lib/brandAssets";
 import { errorMessage } from "@/lib/errors";
@@ -144,7 +144,7 @@ export default function AdsPage() {
             Fill in the business profile
           </ButtonLink>
         </EmptyState>
-      ) : (
+      ) : !hasPlan(me.workspace.plan) ? null : (
         <Card className="mb-8 flex flex-col gap-5 p-5">
           <div className="grid gap-5 md:grid-cols-[1fr_auto]">
             <Field label="Focus for this batch (optional)" hint="e.g. a sale, a new product, a season or an event. Leave empty to let us pick the best angles.">
@@ -193,7 +193,7 @@ export default function AdsPage() {
       {ads === null ? null : batches.length === 0 ? (
         hasProfile && (
           <EmptyState icon={<IconImage className="size-8" />} title="No ads yet">
-            Pick how many ideas and which sizes, then Generate.
+            {hasPlan(me.workspace.plan) ? "Pick how many ideas and which sizes, then Generate." : "Your ads will show up here once you choose a plan."}
           </EmptyState>
         )
       ) : (

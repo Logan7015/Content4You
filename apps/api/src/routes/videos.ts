@@ -3,7 +3,7 @@ import { and, asc, desc, eq, schema } from "@c4y/db";
 import { QUEUES, storageKeys } from "@c4y/shared";
 import { findVideo, requireUser, type AppContext } from "../context.js";
 import { HttpError, notFound, route } from "../lib/http.js";
-import { assertCanUpload, getUsage } from "../limits.js";
+import { assertCanUpload, getUsage, requirePlan } from "../limits.js";
 import { toClip, toVideo } from "../serializers.js";
 
 const MAX_UPLOAD_BYTES = 5 * 1024 ** 3; // 5 GB, single presigned PUT limit
@@ -46,6 +46,7 @@ export function videoRoutes(app: FastifyInstance, ctx: AppContext) {
     const v = await findVideo(ctx, workspaceId, params.id);
     if (!v) throw notFound("Video");
     if (v.status !== "awaiting_upload") return { video: toVideo(v) };
+    await requirePlan(ctx, workspaceId);
 
     const [row] = await ctx.db
       .update(schema.video)
@@ -64,6 +65,7 @@ export function videoRoutes(app: FastifyInstance, ctx: AppContext) {
     const { workspaceId } = await requireUser(ctx, req);
     const v = await findVideo(ctx, workspaceId, params.id);
     if (!v) throw notFound("Video");
+    await requirePlan(ctx, workspaceId);
     if (v.status !== "ready") throw new HttpError(409, "not_ready", "Wait until the video has finished processing");
 
     // Flip the status first so a double click can't queue two runs.

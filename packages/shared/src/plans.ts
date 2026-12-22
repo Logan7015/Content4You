@@ -9,6 +9,11 @@
  */
 import type { Plan } from "./enums";
 
+export type PaidPlan = Exclude<Plan, "free">;
+
+/** False until the workspace has a paid subscription ("free" is stored for "no plan"). */
+export const hasPlan = (plan: Plan): plan is PaidPlan => plan !== "free";
+
 export interface PlanLimits {
   /** Client brands the workspace can manage. null = unlimited (extra clients are billed). */
   maxClients: number | null;
@@ -29,13 +34,14 @@ export interface PlanLimits {
 }
 
 export const PLAN_LIMITS: Record<Plan, PlanLimits> = {
+  // No active plan: can sign in, see and download existing work, and choose a plan. Nothing else.
   free: {
-    maxClients: 1,
-    includedClients: 1,
-    seats: 1,
-    minutesPerMonth: 30,
+    maxClients: 0,
+    includedClients: 0,
+    seats: 1, // the owner
+    minutesPerMonth: 0,
     minutesPerExtraClient: 0,
-    adsPerMonth: 9,
+    adsPerMonth: 0,
     approvals: false,
     whiteLabel: false,
   },
@@ -82,7 +88,7 @@ export const PLAN_LIMITS: Record<Plan, PlanLimits> = {
 };
 
 /** Monthly prices in USD, for display. */
-export const PLAN_PRICES: Record<Exclude<Plan, "free">, { monthly: number; perExtraClient?: number }> = {
+export const PLAN_PRICES: Record<PaidPlan, { monthly: number; perExtraClient?: number }> = {
   starter: { monthly: 29 },
   pro: { monthly: 79 },
   agency: { monthly: 499, perExtraClient: 60 },

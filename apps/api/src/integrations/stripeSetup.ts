@@ -12,8 +12,8 @@
  * Customer portal and Webhook endpoints (the app's own key needs less; see docs).
  */
 import Stripe from "stripe";
-import { PLAN_PRICES } from "@c4y/shared";
-import { WEBHOOK_EVENTS, type PaidPlan } from "./billing.js";
+import { PLAN_PRICES, type PaidPlan } from "@c4y/shared";
+import { WEBHOOK_EVENTS } from "./billing.js";
 
 /** Stripe tax code "Software as a service (SaaS) - business use". */
 const SAAS_TAX_CODE = "txcd_10103001";

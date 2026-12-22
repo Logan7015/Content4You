@@ -1,4 +1,4 @@
-import { PLAN_LIMITS, PLAN_PRICES, type Plan } from "@c4y/shared";
+import { PLAN_LIMITS, PLAN_PRICES, type PaidPlan } from "@c4y/shared";
 
 const hours = (min: number) => `${Math.round(min / 60)} hours of uploads a month`;
 const L = PLAN_LIMITS;
@@ -9,7 +9,7 @@ const L = PLAN_LIMITS;
  * they must also match the Stripe prices (docs/integrations-setup.md).
  */
 export const PLAN_DETAILS: {
-  plan: Exclude<Plan, "free">;
+  plan: PaidPlan;
   name: string;
   price: number;
   /** e.g. "+$40 per client after 5" */

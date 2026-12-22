@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
-import { PLATFORMS, type Plan, type Platform, type SocialAccount, type Usage } from "@c4y/shared";
+import { PLATFORMS, hasPlan, type PaidPlan, type Platform, type SocialAccount, type Usage } from "@c4y/shared";
 import { api } from "@/lib/api";
 import { errorMessage } from "@/lib/errors";
 import { formatRelative } from "@/lib/format";
@@ -79,7 +79,7 @@ export default function SettingsPage() {
       setAccounts((list) => list?.filter((x) => x.id !== a.id) ?? null);
     });
 
-  const checkout = (plan: Exclude<Plan, "free">) =>
+  const checkout = (plan: PaidPlan) =>
     run(`plan-${plan}`, async () => {
       const { url } = await api.createCheckoutSession({ body: { plan } });
       window.location.href = url;
@@ -91,10 +91,11 @@ export default function SettingsPage() {
       window.location.href = url;
     });
 
-  const paid = me.workspace.plan !== "free";
+  const paid = hasPlan(me.workspace.plan);
+  const canManageBilling = me.workspace.role !== "member";
 
   return (
-    <>
+    <div className="flex flex-col">
       <PageHeader title="Settings" description={`Workspace: ${me.workspace.name}`} />
       {info && (
         <Alert tone="info" onDismiss={() => setInfo(null)}>
@@ -103,7 +104,8 @@ export default function SettingsPage() {
       )}
       {error && <Alert onDismiss={() => setError(null)}>{error}</Alert>}
 
-      <section id="accounts" className="mb-12 scroll-mt-24">
+      {/* Without a plan, choosing one comes first. */}
+      <section id="accounts" className={cx("mb-12 scroll-mt-24", !paid && "order-1")}>
         <h2 className="text-lg font-semibold">Connected accounts</h2>
         <p className="mb-4 text-sm text-zinc-400">
           Connect the channels you want us to post to.
@@ -167,7 +169,7 @@ export default function SettingsPage() {
           <div>
             <h2 className="text-lg font-semibold">Plan and billing</h2>
             <p className="flex items-center gap-2 text-sm text-zinc-400">
-              Current plan: <Badge tone={paid ? "brand" : "neutral"}>{me.workspace.plan}</Badge>
+              Current plan: <Badge tone={paid ? "brand" : "neutral"}>{paid ? me.workspace.plan.replace("_", " ") : "None yet"}</Badge>
               {me.workspace.subscriptionStatus && me.workspace.subscriptionStatus !== "active" && (
                 <Badge tone={me.workspace.subscriptionStatus === "trialing" ? "brand" : "warning"}>
                   {me.workspace.subscriptionStatus.replace("_", " ")}
@@ -181,7 +183,12 @@ export default function SettingsPage() {
             </Button>
           )}
         </div>
-        {usage && <UsagePanel usage={usage} />}
+        {!paid && (
+          <p className="mb-6 text-sm text-zinc-300">
+            {canManageBilling ? "Choose a plan to start creating. You can cancel any time." : "Ask a workspace owner or admin to choose a plan."}
+          </p>
+        )}
+        {paid && usage && <UsagePanel usage={usage} />}
         <PlanCards
           action={(p) =>
             me.workspace.plan === p.plan ? (
@@ -189,7 +196,7 @@ export default function SettingsPage() {
                 Current plan
               </Button>
             ) : (
-              <Button variant={p.highlighted ? "primary" : "secondary"} onClick={() => checkout(p.plan)} loading={busy === `plan-${p.plan}`}>
+              <Button variant={p.highlighted ? "primary" : "secondary"} onClick={() => checkout(p.plan)} disabled={!canManageBilling} loading={busy === `plan-${p.plan}`}>
                 {paid ? `Switch to ${p.name}` : `Choose ${p.name}`}
               </Button>
             )
@@ -197,7 +204,7 @@ export default function SettingsPage() {
         />
       </section>
 
-      <section className="mb-12">
+      <section className={cx("mb-12", !paid && "order-1")}>
         <h2 className="mb-4 text-lg font-semibold">Profile</h2>
         <Card className="grid gap-4 p-5 text-sm sm:grid-cols-2">
           <div>
@@ -210,6 +217,6 @@ export default function SettingsPage() {
           </div>
         </Card>
       </section>
-    </>
+    </div>
   );
 }

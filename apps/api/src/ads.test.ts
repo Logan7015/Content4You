@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { Usage } from "@c4y/shared";
-import { assertCanMakeAds } from "./limits.js";
+import { assertCanAddClient, assertCanInvite, assertCanMakeAds, assertCanUpload } from "./limits.js";
 import { profileIsUsable } from "./routes/ads.js";
 
-const usage = (adsUsed: number, adsAllowed: number) => ({ adsUsed, adsAllowed, periodEnd: "2027-01-01T00:00:00.000Z" }) as Usage;
+const usage = (adsUsed: number, adsAllowed: number) => ({ plan: "starter", adsUsed, adsAllowed, periodEnd: "2027-01-01T00:00:00.000Z" }) as Usage;
 
 describe("image ad limits", () => {
   it("allows a batch that fits the plan", () => {
@@ -18,6 +18,15 @@ describe("image ad limits", () => {
     } catch (e) {
       expect((e as { status: number; code: string }).status).toBe(402);
       expect((e as { code: string }).code).toBe("plan_limit");
+    }
+  });
+});
+
+describe("without a plan", () => {
+  it("refuses ads, uploads, clients and invites with a plan_limit error", () => {
+    const none = { ...usage(0, 0), plan: "free" } as Usage;
+    for (const attempt of [() => assertCanMakeAds(none, 1), () => assertCanUpload(none), () => assertCanAddClient(none), () => assertCanInvite(none)]) {
+      expect(attempt).toThrow(expect.objectContaining({ status: 402, code: "plan_limit", message: expect.stringMatching(/Choose a plan/) }));
     }
   });
 });

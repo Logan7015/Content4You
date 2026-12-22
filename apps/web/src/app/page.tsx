@@ -60,7 +60,7 @@ const FEATURES = [
 const FAQ = [
   {
     q: "What do I need to get my first ads?",
-    a: "Just a short description of your business. Add your logo, colours and current offers for a closer match. You don't need a video or a designer.",
+    a: "A plan and a short description of your business. Add your logo, colours and current offers for a closer match. You don't need a video or a designer.",
   },
   {
     q: "What kind of videos work best for clips?",
@@ -122,7 +122,7 @@ export default function Home() {
             </a>
           </div>
           <p className="mt-4 text-sm text-zinc-400">
-            Start free with {PLAN_LIMITS.free.adsPerMonth} ad images and {PLAN_LIMITS.free.minutesPerMonth} minutes of video a month. No card needed.
+            Plans from ${PLAN_PRICES.starter.monthly} a month. Cancel any time.
           </p>
         </section>
 
@@ -194,7 +194,7 @@ export default function Home() {
         {/* Pricing */}
         <section id="pricing" className="scroll-mt-10 border-t border-ink-800 bg-ink-900/40 py-24">
           <div className="mx-auto max-w-6xl px-6">
-            <SectionTitle eyebrow="Pricing" title="Simple plans. Cancel any time." subtitle="Try it free first. No card needed." />
+            <SectionTitle eyebrow="Pricing" title="Simple plans. Cancel any time." />
             <div className="mt-14">
               <PlanCards
                 action={(p) => (

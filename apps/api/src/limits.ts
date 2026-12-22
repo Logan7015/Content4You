@@ -4,7 +4,7 @@
  * itself, so there is no counter to drift or reset.
  */
 import { and, count, eq, gte, isNull, ne, schema, sql } from "@c4y/db";
-import { PLAN_LIMITS, extraClients, minutesAllowed, type Plan, type Usage } from "@c4y/shared";
+import { PLAN_LIMITS, extraClients, hasPlan, minutesAllowed, type Plan, type Usage } from "@c4y/shared";
 import type { AppContext } from "./context.js";
 import { hasPaidAccess } from "./integrations/billing.js";
 import { HttpError } from "./lib/http.js";
@@ -95,7 +95,20 @@ export async function getUsage(ctx: AppContext, workspaceId: string): Promise<Us
 /** 402 with code plan_limit: the web app shows an upgrade prompt for it. */
 export const planLimit = (message: string) => new HttpError(402, "plan_limit", message);
 
+/** Throws unless the plan is a paid one. There is no free tier. */
+export function assertHasPlan(plan: Plan) {
+  if (!hasPlan(plan)) throw planLimit("Choose a plan to start creating.");
+}
+
+/** For routes that make or post content but don't count against a limit. */
+export async function requirePlan(ctx: AppContext, workspaceId: string) {
+  const [ws] = await ctx.db.select({ plan: schema.workspace.plan }).from(schema.workspace).where(eq(schema.workspace.id, workspaceId));
+  if (!ws) throw new HttpError(404, "not_found", "Workspace not found");
+  assertHasPlan(ws.plan);
+}
+
 export function assertCanUpload(usage: Usage) {
+  assertHasPlan(usage.plan);
   if (usage.minutesUsed >= usage.minutesAllowed) {
     throw planLimit(
       `You've used all ${usage.minutesAllowed} minutes of uploads on your plan this month. Upgrade or wait until ${usage.periodEnd.slice(0, 10)}.`,
@@ -104,6 +117,7 @@ export function assertCanUpload(usage: Usage) {
 }
 
 export function assertCanAddClient(usage: Usage) {
+  assertHasPlan(usage.plan);
   if (usage.maxClients !== null && usage.clients >= usage.maxClients) {
     throw planLimit(
       `Your plan includes ${usage.maxClients} client${usage.maxClients === 1 ? "" : "s"}. Upgrade to an Agency plan to add more.`,
@@ -112,6 +126,7 @@ export function assertCanAddClient(usage: Usage) {
 }
 
 export function assertCanInvite(usage: Usage) {
+  assertHasPlan(usage.plan);
   if (usage.seatsUsed >= usage.seats) {
     throw planLimit(`Your plan includes ${usage.seats} team seat${usage.seats === 1 ? "" : "s"}. Upgrade to add more people.`);
   }
@@ -129,6 +144,7 @@ export function assertFeature(usage: Usage, feature: "approvals" | "whiteLabel")
 
 /** `adding` = how many ad images this request would make. */
 export function assertCanMakeAds(usage: Usage, adding: number) {
+  assertHasPlan(usage.plan);
   const used = usage.adsUsed ?? 0;
   const allowed = usage.adsAllowed ?? 0;
   if (used + adding > allowed) {

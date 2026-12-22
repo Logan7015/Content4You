@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
-import type { ClientBrand, ResponseOf } from "@c4y/shared";
+import { hasPlan, type ClientBrand, type ResponseOf } from "@c4y/shared";
 import { api, ApiError } from "@/lib/api";
 import { signOut } from "@/lib/auth-client";
 import { Logo } from "@/components/Logo";
@@ -19,7 +19,7 @@ import {
   IconUsers,
   IconVideo,
 } from "@/components/icons";
-import { Spinner, cx } from "@/components/ui";
+import { ButtonLink, Spinner, cx } from "@/components/ui";
 
 type Me = ResponseOf<"me">;
 const MeContext = createContext<Me | null>(null);
@@ -111,6 +111,23 @@ export function AppShell({ children }: { children: ReactNode }) {
     await api.switchWorkspace({ body: { workspaceId } });
     window.location.assign("/dashboard");
   }
+
+  // Back from checkout: Stripe tells the API a few seconds later, so check until the plan shows up.
+  const [awaitingPlan, setAwaitingPlan] = useState(false);
+  useEffect(() => setAwaitingPlan(new URLSearchParams(window.location.search).get("billing") === "success"), []);
+  const waiting = awaitingPlan && !!me && !hasPlan(me.workspace.plan);
+  useEffect(() => {
+    if (!waiting) return;
+    let tries = 0;
+    const timer = setInterval(() => {
+      if (++tries > 30) return setAwaitingPlan(false);
+      api
+        .me()
+        .then((next) => hasPlan(next.workspace.plan) && setMe(next))
+        .catch(() => undefined);
+    }, 2000);
+    return () => clearInterval(timer);
+  }, [waiting]);
 
   useEffect(() => {
     api
@@ -207,12 +224,6 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   const footer = (
     <div className="flex flex-col gap-3 border-t border-ink-700 pt-4">
-      {me.workspace.plan === "free" && (
-        <Link href="/settings#billing" className="rounded-xl bg-gradient-to-br from-brand-600/30 to-accent-400/20 p-3 text-xs ring-1 ring-brand-500/30">
-          <p className="font-semibold text-white">You&apos;re on the free plan</p>
-          <p className="mt-0.5 text-zinc-300">Upgrade to auto-post and get more upload hours.</p>
-        </Link>
-      )}
       {workspaces.length > 1 && (
         <label className="flex flex-col gap-1 text-xs text-zinc-500">
           Workspace
@@ -276,7 +287,22 @@ export function AppShell({ children }: { children: ReactNode }) {
           </div>
         )}
 
-        <main className="mx-auto max-w-6xl px-4 py-8 sm:px-8 lg:py-10">{children}</main>
+        <main className="mx-auto max-w-6xl px-4 py-8 sm:px-8 lg:py-10">
+          {!hasPlan(me.workspace.plan) && !pathname.startsWith("/settings") && (
+            <div className="mb-8 flex flex-wrap items-center justify-between gap-4 rounded-2xl bg-gradient-to-br from-brand-600/30 to-accent-400/20 p-5 ring-1 ring-brand-500/30">
+              <div>
+                <p className="font-semibold text-white">Choose a plan to start creating</p>
+                <p className="mt-0.5 text-sm text-zinc-300">
+                  {me.workspace.role === "member"
+                    ? "This workspace has no active plan. Ask an owner or admin to choose one."
+                    : "Uploads, image ads and auto-posting need an active plan. Anything you've already made is still here."}
+                </p>
+              </div>
+              {me.workspace.role !== "member" && <ButtonLink href="/settings#billing">See plans</ButtonLink>}
+            </div>
+          )}
+          {children}
+        </main>
       </div>
      </ClientsContext.Provider>
     </MeContext.Provider>
