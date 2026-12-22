@@ -6,6 +6,7 @@ import { errorMessage } from "@/lib/errors";
 import { formatRelative } from "@/lib/format";
 import { PLATFORM_META } from "@/lib/platforms";
 import { useClients, useMe } from "@/components/app/AppShell";
+import { ChangePassword } from "@/components/app/ChangePassword";
 import { UsagePanel } from "@/components/app/UsagePanel";
 import { PlanCards } from "@/components/PlanCards";
 import { PlatformIcon } from "@/components/PlatformIcon";
@@ -216,6 +217,7 @@ export default function SettingsPage() {
             <p className="font-medium">{me.user.email}</p>
           </div>
         </Card>
+        <ChangePassword email={me.user.email} />
       </section>
     </div>
   );
