@@ -8,8 +8,8 @@ import { IconCheck } from "@/components/icons";
 import { Alert, Button, Field, inputClass } from "@/components/ui";
 
 const PERKS = [
-  "Upload one long video, get a batch of clips",
-  "Captions and vertical reframing done for you",
+  "Image ads written and designed for your business",
+  "Long videos cut into captioned vertical clips",
   "Schedule to YouTube, TikTok and Instagram",
 ];
 
@@ -66,7 +66,7 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
         </div>
         <div className="relative max-w-md">
           <h2 className="text-3xl font-bold tracking-tight">
-            One video in. <span className="text-gradient">A week of content</span> out.
+            Ads, <span className="text-gradient">done for you.</span>
           </h2>
           <ul className="mt-8 flex flex-col gap-4">
             {PERKS.map((p) => (
