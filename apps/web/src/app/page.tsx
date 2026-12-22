@@ -13,7 +13,7 @@ import { PLATFORM_META } from "@/lib/platforms";
 const SALES_EMAIL = process.env.NEXT_PUBLIC_SALES_EMAIL;
 
 export const metadata: Metadata = {
-  title: "Content4You | Ads, done for you.",
+  title: "Content4You | Content, done for you.",
   description:
     "Image ads written and designed for your business, long videos cut into captioned clips, and auto-posting to YouTube, Instagram and TikTok.",
 };
@@ -108,7 +108,7 @@ export default function Home() {
         {/* Hero */}
         <section className="mx-auto max-w-6xl px-6 pb-16 pt-16 text-center sm:pt-24">
           <h1 className="mx-auto max-w-4xl text-balance text-5xl font-bold tracking-tight sm:text-7xl lg:text-8xl">
-            Ads, <span className="text-gradient">done for you.</span>
+            Content, <span className="text-gradient">done for you.</span>
           </h1>
           <p className="mx-auto mt-6 max-w-2xl text-lg text-zinc-300">
             Tell us about your business and get ready-to-run ads, captioned video clips and a posting schedule that runs itself.
