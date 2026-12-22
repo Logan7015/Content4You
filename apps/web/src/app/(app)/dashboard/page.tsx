@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useCallback, useState } from "react";
-import type { Video } from "@c4y/shared";
+import { hasPlan, type Video } from "@c4y/shared";
 import { api } from "@/lib/api";
 import { errorMessage } from "@/lib/errors";
 import { VIDEO_STATUS_LABEL, formatDuration, formatRelative, isProcessing } from "@/lib/format";
@@ -34,6 +34,7 @@ export default function Dashboard() {
   const anyProcessing = videos?.some((v) => isProcessing(v.status)) ?? true;
   usePolling(load, anyProcessing ? 4000 : 30000);
 
+  const canUpload = hasPlan(me.workspace.plan);
   const firstName = me.user.name.split(" ")[0];
   const shown = videos && (activeClientId ? videos.filter((v) => v.clientId === activeClientId) : videos);
   return (
@@ -49,7 +50,7 @@ export default function Dashboard() {
         description="Upload a long video. We transcribe it, find the best moments and cut them into ready-to-post clips."
       />
 
-      <div className="mb-10">
+      {canUpload && <div className="mb-10">
         {!activeClientId && clients.length > 0 && (
           <label className="mb-3 flex flex-wrap items-center gap-2 text-sm text-zinc-400">
             Upload for
@@ -69,7 +70,7 @@ export default function Dashboard() {
           </label>
         )}
         <UploadDropzone onUploaded={load} clientId={targetClientId} clientName={byId(targetClientId)?.name} />
-      </div>
+      </div>}
 
       {error && <Alert>{error}</Alert>}
 

@@ -39,6 +39,10 @@ export type TikTokPrivacyLevel = (typeof TIKTOK_PRIVACY_LEVELS)[number];
 export const POST_STATUSES = ["scheduled", "publishing", "published", "failed", "cancelled", "awaiting_approval"] as const;
 export type PostStatus = (typeof POST_STATUSES)[number];
 
+/**
+ * "free" means "no active plan": new workspaces and ended subscriptions. There is
+ * no free tier; use `hasPlan()` to check. The value stays because it is in the database enum.
+ */
 export const PLANS = ["free", "starter", "pro", "agency", "agency_pro"] as const;
 export type Plan = (typeof PLANS)[number];
 

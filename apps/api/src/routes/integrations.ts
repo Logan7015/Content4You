@@ -10,7 +10,7 @@ import { randomInt } from "node:crypto";
 import type { FastifyInstance, FastifyReply } from "fastify";
 import type Stripe from "stripe";
 import { and, decryptToken, desc, encryptToken, eq, inArray, parseTokenKey, schema } from "@c4y/db";
-import { PLAN_LIMITS, PLATFORMS, QUEUES, type Platform } from "@c4y/shared";
+import { PLATFORMS, QUEUES, extraClients, type Platform } from "@c4y/shared";
 import { requireUser, type AppContext } from "../context.js";
 import { HttpError, notFound, route } from "../lib/http.js";
 import { clipNeedsApproval } from "../approvals.js";
@@ -22,7 +22,7 @@ import {
   syncExtraClients,
   syncSubscription,
 } from "../integrations/billing.js";
-import { getUsage } from "../limits.js";
+import { getUsage, requirePlan } from "../limits.js";
 import { createState, verifyState } from "../integrations/oauthState.js";
 import { ProviderError } from "../integrations/http.js";
 import { providers, redirectUriFor } from "../integrations/providers.js";
@@ -81,6 +81,7 @@ export function integrationRoutes(app: FastifyInstance, ctx: AppContext) {
 
   route(app, "connectSocialAccount", async ({ body }, req) => {
     const { workspaceId, user } = await requireUser(ctx, req);
+    await requirePlan(ctx, workspaceId);
     const provider = providers[body.platform];
     if (!provider.isConfigured(env)) throw notConfigured(`${provider.label} posting`);
     tokenKey(); // fail before sending the user away if tokens could not be stored
@@ -205,6 +206,7 @@ export function integrationRoutes(app: FastifyInstance, ctx: AppContext) {
 
   route(app, "schedulePost", async ({ body }, req) => {
     const { workspaceId } = await requireUser(ctx, req);
+    await requirePlan(ctx, workspaceId);
     const [clip] = await db
       .select()
       .from(schema.clip)
@@ -320,9 +322,9 @@ export function integrationRoutes(app: FastifyInstance, ctx: AppContext) {
 
     // Agency: clients over the included number are billed per client from day one.
     const lineItems: { price: string; quantity: number }[] = [{ price, quantity: 1 }];
-    if (PLAN_LIMITS[body.plan].maxClients === null && env.STRIPE_PRICE_AGENCY_EXTRA_CLIENT) {
-      const usage = await getUsage(ctx, workspaceId);
-      const extra = Math.max(0, usage.clients - usage.includedClients);
+    // Counted against the plan being bought: the workspace has no plan yet at this point.
+    if (env.STRIPE_PRICE_AGENCY_EXTRA_CLIENT) {
+      const extra = extraClients(body.plan, (await getUsage(ctx, workspaceId)).clients);
       if (extra > 0) lineItems.push({ price: env.STRIPE_PRICE_AGENCY_EXTRA_CLIENT, quantity: extra });
     }
 

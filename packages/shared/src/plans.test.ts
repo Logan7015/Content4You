@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PLAN_LIMITS, extraClients, minutesAllowed } from "./plans";
+import { PLAN_LIMITS, extraClients, hasPlan, minutesAllowed } from "./plans";
 
 describe("plan helpers", () => {
   it("bills extra clients only on the unlimited agency plan", () => {
@@ -26,6 +26,14 @@ describe("image ad allowance", () => {
     const order = ["free", "starter", "pro", "agency", "agency_pro"] as const;
     const ads = order.map((p) => PLAN_LIMITS[p].adsPerMonth);
     expect([...ads].sort((a, b) => a - b)).toEqual(ads);
-    expect(ads[0]).toBeGreaterThan(0);
+  });
+});
+
+describe("no plan", () => {
+  it("includes nothing to create with", () => {
+    expect(hasPlan("free")).toBe(false);
+    expect(hasPlan("starter")).toBe(true);
+    expect(PLAN_LIMITS.free).toMatchObject({ maxClients: 0, minutesPerMonth: 0, adsPerMonth: 0, approvals: false, whiteLabel: false });
+    expect(minutesAllowed("free", 5)).toBe(0);
   });
 });

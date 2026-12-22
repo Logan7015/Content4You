@@ -3,6 +3,7 @@ import { and, eq, schema } from "@c4y/db";
 import { QUEUES } from "@c4y/shared";
 import { requireUser, type AppContext } from "../context.js";
 import { HttpError, notFound, route } from "../lib/http.js";
+import { requirePlan } from "../limits.js";
 import { toClip } from "../serializers.js";
 
 export function clipRoutes(app: FastifyInstance, ctx: AppContext) {
@@ -42,6 +43,7 @@ export function clipRoutes(app: FastifyInstance, ctx: AppContext) {
   route(app, "renderClip", async ({ params }, req) => {
     const { workspaceId } = await requireUser(ctx, req);
     const existing = await findClip(workspaceId, params.id);
+    await requirePlan(ctx, workspaceId);
     const [row] = await ctx.db
       .update(schema.clip)
       .set({ status: "pending", error: null })

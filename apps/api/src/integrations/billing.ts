@@ -7,10 +7,8 @@
  */
 import Stripe from "stripe";
 import { and, count, eq, isNull, schema, type Db } from "@c4y/db";
-import { extraClients, type Plan, type SubscriptionStatus } from "@c4y/shared";
+import { extraClients, type PaidPlan, type Plan, type SubscriptionStatus } from "@c4y/shared";
 import type { Env } from "../env.js";
-
-export type PaidPlan = Exclude<Plan, "free">;
 
 export function createStripe(env: Env): Stripe | null {
   return env.STRIPE_SECRET_KEY
@@ -146,6 +144,7 @@ export async function syncSubscription(db: Db, env: Env, sub: Stripe.Subscriptio
     } else {
       await tx.insert(schema.subscription).values({ workspaceId, plan: plan ?? "starter", ...values });
     }
+    // "free" = no active plan: the workspace keeps its data but has to subscribe to create more.
     const effectivePlan: Plan = hasPaidAccess(status) ? (plan ?? existing?.plan ?? "starter") : "free";
     await tx.update(schema.workspace).set({ plan: effectivePlan }).where(eq(schema.workspace.id, workspaceId));
   });

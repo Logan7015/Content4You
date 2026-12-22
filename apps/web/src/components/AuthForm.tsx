@@ -13,12 +13,13 @@ const PERKS = [
   "Schedule to YouTube, TikTok and Instagram",
 ];
 
-/** Where to go after signing in: a safe same-site `next` param, the billing page if a plan was picked, else the dashboard. */
+/** Where to go after signing in: a safe same-site `next` param, the plan picker for new accounts, else the dashboard. */
 function destination(mode: "login" | "signup"): string {
   const q = new URLSearchParams(window.location.search);
   const next = q.get("next");
   if (next && next.startsWith("/") && !next.startsWith("//")) return next;
-  if (mode === "signup" && q.get("plan")) return "/settings#billing";
+  // New accounts have no plan yet, so start them on the plan picker.
+  if (mode === "signup") return "/settings#billing";
   return "/dashboard";
 }
 
@@ -89,7 +90,7 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
           </div>
           <h1 className="text-2xl font-semibold tracking-tight">{signup ? "Create your account" : "Welcome back"}</h1>
           <p className="mt-1 text-sm text-zinc-400">
-            {signup ? "Start free. Your first video is on us." : "Sign in to your workspace."}
+            {signup ? "Next you'll pick a plan. Cancel any time." : "Sign in to your workspace."}
           </p>
 
           <form onSubmit={onSubmit} className="mt-8 flex flex-col gap-4">
