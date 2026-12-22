@@ -20,7 +20,7 @@ export function AuthLayout({ children }: { children: ReactNode }) {
         </div>
         <div className="relative max-w-md">
           <h2 className="text-3xl font-bold tracking-tight">
-            Ads, <span className="text-gradient">done for you.</span>
+            Content, <span className="text-gradient">done for you.</span>
           </h2>
           <ul className="mt-8 flex flex-col gap-4">
             {PERKS.map((p) => (
