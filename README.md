@@ -93,6 +93,7 @@ Open http://localhost:3000, sign up, upload a video. Storage console: http://loc
 | Area | State |
 | --- | --- |
 | Auth (email + password, optional Google) | Working |
+| Forgot / change password | Working. Reset emails need `RESEND_API_KEY` + `EMAIL_FROM`; on localhost without them the link is printed in the API console |
 | Upload to storage, processing queue | Working |
 | Render shorts (9:16) and long edits, thumbnails, downloads | Working |
 | Transcription (Deepgram) | Working, needs `DEEPGRAM_API_KEY` |

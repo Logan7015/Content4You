@@ -69,6 +69,15 @@ Stripe Checkout (subscription mode) + the Stripe Billing Portal, kept in sync by
 
 Known limit: the Billing Portal can't switch plans on a subscription with more than one item, so an agency that is paying for extra clients changes plan through support (or by archiving clients first).
 
+## Password reset emails (Resend)
+
+1. Create an account at [resend.com](https://resend.com) (the free plan covers 3,000 emails a month, at most 100 a day).
+2. **Domains > Add domain**: add your domain and create the DNS records Resend shows at your registrar. Emails to customers only go out once the domain is verified.
+3. **API keys > Create**: "Sending access" is enough. Put it in `RESEND_API_KEY`.
+4. Set `EMAIL_FROM` to an address on that domain, e.g. `Content4You <no-reply@your-domain>`, and restart the API.
+
+Without these, a local app (`WEB_URL` on localhost) prints the reset link in the API console so the flow can be tested; anywhere else "Forgot password" says resets aren't available. Links work once, expire after 60 minutes, and a reset signs the user out everywhere. On an agency's white-label domain, the link and wording use their brand, but only for people in that agency's workspace.
+
 ## How it works
 
 - **Connect**: `POST /api/social-accounts/connect` returns the platform's consent URL with a signed, 15-minute `state`. The platform redirects to `/api/social-accounts/callback/:platform`, which checks the state against the signed-in user, swaps the code for tokens, encrypts them (AES-256-GCM, `@c4y/db` `encryptToken`) and saves the account. The browser then lands on `/settings?connected=<platform>` or `/settings?connect_error=<message>&platform=<platform>`.

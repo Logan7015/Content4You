@@ -10,6 +10,10 @@ const schema = z.object({
   BETTER_AUTH_SECRET: z.string().min(16),
   GOOGLE_CLIENT_ID: z.string().optional(),
   GOOGLE_CLIENT_SECRET: z.string().optional(),
+  /** Resend API key for password reset emails. Without it they are printed to the console on localhost, and off elsewhere. */
+  RESEND_API_KEY: z.string().optional(),
+  /** Sender on a domain verified in Resend, e.g. "Content4You <no-reply@content4you.app>". */
+  EMAIL_FROM: z.string().optional(),
   S3_ENDPOINT: z.string().optional(),
   S3_REGION: z.string().default("us-east-1"),
   S3_BUCKET: z.string().min(1),
